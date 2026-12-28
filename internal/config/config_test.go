@@ -28,13 +28,16 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ServerAddr != ":8000" {
 		t.Errorf("ServerAddr = %q, want :8000", cfg.ServerAddr)
 	}
+	if cfg.DatabaseURL != "postgres://showyourwork:showyourwork@127.0.0.1:5432/showyourwork?sslmode=disable" {
+		t.Errorf("DatabaseURL = %q, want dev default", cfg.DatabaseURL)
+	}
 }
 
 func TestLoadDotEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	path := writeFile(t, dir, "test.env", "ENV=test\nSERVER_ADDR=:9090\n")
+	path := writeFile(t, dir, "test.env", "ENV=test\nSERVER_ADDR=:9090\nDATABASE_URL=postgres://user:pass@127.0.0.1:5432/test?sslmode=disable\n")
 
 	cfg, err := Load(path)
 	if err != nil {
@@ -45,6 +48,9 @@ func TestLoadDotEnvFile(t *testing.T) {
 	}
 	if cfg.ServerAddr != ":9090" {
 		t.Errorf("ServerAddr = %q, want :9090", cfg.ServerAddr)
+	}
+	if cfg.DatabaseURL != "postgres://user:pass@127.0.0.1:5432/test?sslmode=disable" {
+		t.Errorf("DatabaseURL = %q, want test env value", cfg.DatabaseURL)
 	}
 }
 
@@ -111,5 +117,36 @@ func TestLoadInvalidConfig(t *testing.T) {
 	path := writeFile(t, dir, "bad.env", "SERVER_ADDR=localhost\n")
 	if _, err := Load(path); err == nil {
 		t.Fatal("Load: expected error for addr without port")
+	}
+}
+
+func TestValidateDatabaseURL(t *testing.T) {
+	tests := []struct {
+		name    string
+		rawURL  string
+		wantErr bool
+	}{
+		{name: "postgres scheme", rawURL: "postgres://user:pass@127.0.0.1:5432/db?sslmode=disable"},
+		{name: "postgresql scheme", rawURL: "postgresql://user:pass@127.0.0.1:5432/db"},
+		{name: "empty", rawURL: "", wantErr: true},
+		{name: "wrong scheme", rawURL: "http://127.0.0.1:5432/db", wantErr: true},
+		{name: "missing host", rawURL: "postgres:///db", wantErr: true},
+		{name: "malformed", rawURL: "postgres://user:pass@127.0.0.1:badport/db", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := Config{
+				Env:         "test",
+				ServerAddr:  ":8000",
+				DatabaseURL: tt.rawURL,
+			}
+			err := cfg.Validate()
+			if tt.wantErr && err == nil {
+				t.Fatal("Validate: expected error, got nil")
+			}
+			if !tt.wantErr && err != nil {
+				t.Fatalf("Validate: unexpected error: %v", err)
+			}
+		})
 	}
 }
