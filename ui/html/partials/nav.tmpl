@@ -4,6 +4,7 @@
     <nav>
         {{with .CurrentUser}}
             <span>{{.Name}}</span>
+            <a href="/account">Account</a>
             <form method="post" action="/logout">
                 <button type="submit">Log out</button>
             </form>

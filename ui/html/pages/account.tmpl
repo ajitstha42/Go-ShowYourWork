@@ -1,0 +1,18 @@
+{{define "title"}}Account{{end}}
+
+{{define "main"}}
+<section class="card">
+    <h1>Your account</h1>
+
+    {{with .CurrentUser}}
+    <dl class="details">
+        <dt>Name</dt>
+        <dd>{{.Name}}</dd>
+        <dt>Email</dt>
+        <dd>{{.Email}}</dd>
+        <dt>Role</dt>
+        <dd>{{.Role}}</dd>
+    </dl>
+    {{end}}
+</section>
+{{end}}
