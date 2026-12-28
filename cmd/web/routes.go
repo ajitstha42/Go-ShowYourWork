@@ -1,9 +1,12 @@
 package main
 
 import (
+	"io/fs"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/ajitstha42/go-showyourwork/ui"
 )
 
 // routes builds a fresh gin engine and registers every route on it.
@@ -11,10 +14,24 @@ import (
 func (app *application) routes() *gin.Engine {
 	r := gin.New()
 
+	r.GET("/", app.home)
+	r.GET("/signup", app.signupForm)
+	r.POST("/signup", app.signupPost)
+
 	r.GET("/healthz", healthz)
 	r.GET("/readyz", app.readyz)
 
+	staticFS, err := fs.Sub(ui.Files, "static")
+	if err != nil {
+		panic(err) // static/ is embedded at compile time
+	}
+	r.GET("/static/*filepath", gin.WrapH(http.StripPrefix("/static/", http.FileServerFS(staticFS))))
+
 	return r
+}
+
+func (app *application) home(c *gin.Context) {
+	app.render(c, http.StatusOK, "home.tmpl", templateData{})
 }
 
 // healthz reports that the process is up and serving requests.

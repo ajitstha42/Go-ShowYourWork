@@ -1,0 +1,38 @@
+{{define "title"}}Sign up{{end}}
+
+{{define "main"}}
+<section class="card">
+    <h1>Create your account</h1>
+
+    {{with .Form.Errors.form}}<p class="error">{{.}}</p>{{end}}
+
+    <form method="post" action="/signup" novalidate>
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" value="{{.Form.Name}}" autocomplete="name" required>
+        {{with .Form.Errors.name}}<p class="error">{{.}}</p>{{end}}
+
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" value="{{.Form.Email}}" autocomplete="email" required>
+        {{with .Form.Errors.email}}<p class="error">{{.}}</p>{{end}}
+
+        <fieldset>
+            <legend>I am a…</legend>
+            <label>
+                <input type="radio" name="role" value="recruitee" {{if eq .Form.Role "recruitee"}}checked{{end}}>
+                Recruitee — sharing projects
+            </label>
+            <label>
+                <input type="radio" name="role" value="recruiter" {{if eq .Form.Role "recruiter"}}checked{{end}}>
+                Recruiter — discovering projects
+            </label>
+        </fieldset>
+        {{with .Form.Errors.role}}<p class="error">{{.}}</p>{{end}}
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" required>
+        {{with .Form.Errors.password}}<p class="error">{{.}}</p>{{end}}
+
+        <button type="submit">Sign up</button>
+    </form>
+</section>
+{{end}}

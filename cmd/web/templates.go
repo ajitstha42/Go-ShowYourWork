@@ -1,0 +1,56 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"path"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/ajitstha42/go-showyourwork/ui"
+)
+
+// templateData is the single view model passed to every page.
+type templateData struct {
+	Form any
+}
+
+// newTemplateCache parses one template set per page: base + partials + page.
+// Parsing happens once at startup so broken templates fail fast.
+func newTemplateCache() (map[string]*template.Template, error) {
+	cache := make(map[string]*template.Template)
+
+	pages, err := fs.Glob(ui.Files, "html/pages/*.tmpl")
+	if err != nil {
+		return nil, fmt.Errorf("glob pages: %w", err)
+	}
+	for _, page := range pages {
+		name := path.Base(page)
+		ts, err := template.New(name).ParseFS(ui.Files, "html/base.tmpl", "html/partials/*.tmpl", page)
+		if err != nil {
+			return nil, fmt.Errorf("parse template %s: %w", name, err)
+		}
+		cache[name] = ts
+	}
+	return cache, nil
+}
+
+// render executes the template into a buffer first, so a template error
+// produces a clean 500 instead of a half-written 200 response.
+func (app *application) render(c *gin.Context, status int, page string, data templateData) {
+	ts, ok := app.templates[page]
+	if !ok {
+		app.serverError(c, fmt.Errorf("template %q does not exist", page))
+		return
+	}
+
+	buf := new(bytes.Buffer)
+	if err := ts.ExecuteTemplate(buf, "base", data); err != nil {
+		app.serverError(c, err)
+		return
+	}
+
+	c.Data(status, "text/html; charset=utf-8", buf.Bytes())
+}

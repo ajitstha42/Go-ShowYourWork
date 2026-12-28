@@ -31,6 +31,11 @@ func run() error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
+	templates, err := newTemplateCache()
+	if err != nil {
+		return fmt.Errorf("load templates: %w", err)
+	}
+
 	ctx := context.Background()
 	pool, err := openPool(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -39,7 +44,8 @@ func run() error {
 	defer pool.Close()
 
 	app := &application{
-		queries: database.New(pool),
+		queries:   database.New(pool),
+		templates: templates,
 	}
 
 	srv := &http.Server{
