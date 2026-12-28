@@ -13,10 +13,14 @@ import (
 // Building a new engine per call keeps tests isolated and avoids a global.
 func (app *application) routes() *gin.Engine {
 	r := gin.New()
+	r.Use(app.loadSession)
 
 	r.GET("/", app.home)
 	r.GET("/signup", app.signupForm)
 	r.POST("/signup", app.signupPost)
+	r.GET("/login", app.loginForm)
+	r.POST("/login", app.loginPost)
+	r.POST("/logout", app.logoutPost)
 
 	r.GET("/healthz", healthz)
 	r.GET("/readyz", app.readyz)

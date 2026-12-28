@@ -1,0 +1,23 @@
+{{define "title"}}Log in{{end}}
+
+{{define "main"}}
+<section class="card">
+    <h1>Log in</h1>
+
+    {{with .Form.Errors.form}}<p class="error">{{.}}</p>{{end}}
+
+    <form method="post" action="/login" novalidate>
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" value="{{.Form.Email}}" autocomplete="email" required>
+        {{with .Form.Errors.email}}<p class="error">{{.}}</p>{{end}}
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        {{with .Form.Errors.password}}<p class="error">{{.}}</p>{{end}}
+
+        <button type="submit">Log in</button>
+    </form>
+
+    <p class="muted">No account yet? <a href="/signup">Sign up</a>.</p>
+</section>
+{{end}}

@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/ajitstha42/go-showyourwork/internal/database"
 )
@@ -18,6 +20,17 @@ type fakeStore struct {
 	pingErr   error
 	createErr error
 	created   []database.CreateUserParams
+
+	users      map[string]database.GetUserByEmailRow
+	usersByID  map[int64]database.GetUserByEmailRow
+	getUserErr error
+
+	sessions         map[string]database.CreateSessionParams
+	createSessionErr error
+	sessionErr       error
+	deleteSessionErr error
+	deletedSessions  [][]byte
+	expiredDeleted   int
 }
 
 func (f *fakeStore) Ping(context.Context) (int32, error) {
@@ -35,6 +48,76 @@ func (f *fakeStore) CreateUser(_ context.Context, arg database.CreateUserParams)
 		Name:  arg.Name,
 		Role:  arg.Role,
 	}, nil
+}
+
+func (f *fakeStore) seedUser(user database.GetUserByEmailRow) {
+	if f.users == nil {
+		f.users = make(map[string]database.GetUserByEmailRow)
+	}
+	if f.usersByID == nil {
+		f.usersByID = make(map[int64]database.GetUserByEmailRow)
+	}
+	f.users[user.Email] = user
+	f.usersByID[user.ID] = user
+}
+
+func (f *fakeStore) GetUserByEmail(_ context.Context, email string) (database.GetUserByEmailRow, error) {
+	if f.getUserErr != nil {
+		return database.GetUserByEmailRow{}, f.getUserErr
+	}
+	user, ok := f.users[email]
+	if !ok {
+		return database.GetUserByEmailRow{}, pgx.ErrNoRows
+	}
+	return user, nil
+}
+
+func (f *fakeStore) CreateSession(_ context.Context, arg database.CreateSessionParams) error {
+	if f.createSessionErr != nil {
+		return f.createSessionErr
+	}
+	if f.sessions == nil {
+		f.sessions = make(map[string]database.CreateSessionParams)
+	}
+	f.sessions[string(arg.TokenHash)] = arg
+	return nil
+}
+
+func (f *fakeStore) GetSessionUser(_ context.Context, tokenHash []byte) (database.GetSessionUserRow, error) {
+	if f.sessionErr != nil {
+		return database.GetSessionUserRow{}, f.sessionErr
+	}
+	sess, ok := f.sessions[string(tokenHash)]
+	if !ok {
+		return database.GetSessionUserRow{}, pgx.ErrNoRows
+	}
+	if !sess.ExpiresAt.Valid || !sess.ExpiresAt.Time.After(time.Now()) {
+		return database.GetSessionUserRow{}, pgx.ErrNoRows
+	}
+	user, ok := f.usersByID[sess.UserID]
+	if !ok {
+		return database.GetSessionUserRow{}, pgx.ErrNoRows
+	}
+	return database.GetSessionUserRow{
+		ID:    user.ID,
+		Email: user.Email,
+		Name:  user.Name,
+		Role:  user.Role,
+	}, nil
+}
+
+func (f *fakeStore) DeleteSession(_ context.Context, tokenHash []byte) error {
+	if f.deleteSessionErr != nil {
+		return f.deleteSessionErr
+	}
+	delete(f.sessions, string(tokenHash))
+	f.deletedSessions = append(f.deletedSessions, append([]byte(nil), tokenHash...))
+	return nil
+}
+
+func (f *fakeStore) DeleteExpiredSessions(context.Context) error {
+	f.expiredDeleted++
+	return nil
 }
 
 func testApplication(t *testing.T, store dataStore) *application {

@@ -28,6 +28,13 @@ type Project struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type Session struct {
+	TokenHash []byte
+	UserID    int64
+	ExpiresAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+}
+
 type User struct {
 	ID           int64
 	Email        string

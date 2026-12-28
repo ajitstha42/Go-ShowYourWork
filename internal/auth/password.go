@@ -12,6 +12,11 @@ const (
 	MinPasswordLen = 8
 	MaxPasswordLen = 72 // bcrypt only uses the first 72 bytes
 	bcryptCost     = 12
+
+	// DummyPasswordHash is a valid cost-12 bcrypt hash used during login when
+	// the email does not exist, so unknown-email and wrong-password attempts
+	// take roughly the same time.
+	DummyPasswordHash = "$2a$12$RiOIy1xrAQfXLVATwR7G1.ZlEcactOUU9nUrpB5aVwK6G4aMms/.C"
 )
 
 var (
@@ -40,4 +45,9 @@ func HashPassword(password string) (string, error) {
 		return "", fmt.Errorf("hash password: %w", err)
 	}
 	return string(hash), nil
+}
+
+// CheckPassword reports whether password matches the bcrypt hash.
+func CheckPassword(password, hash string) bool {
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }

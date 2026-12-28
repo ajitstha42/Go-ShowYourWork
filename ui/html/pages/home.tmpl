@@ -4,6 +4,8 @@
 <section class="hero">
     <h1>Show your work.</h1>
     <p>Recruitees share projects. Recruiters discover them.</p>
+    {{if not .CurrentUser}}
     <p><a class="button" href="/signup">Create an account</a></p>
+    {{end}}
 </section>
 {{end}}

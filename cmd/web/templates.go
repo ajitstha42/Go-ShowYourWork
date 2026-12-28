@@ -14,7 +14,8 @@ import (
 
 // templateData is the single view model passed to every page.
 type templateData struct {
-	Form any
+	CurrentUser *sessionUser
+	Form        any
 }
 
 // newTemplateCache parses one template set per page: base + partials + page.
@@ -40,6 +41,12 @@ func newTemplateCache() (map[string]*template.Template, error) {
 // render executes the template into a buffer first, so a template error
 // produces a clean 500 instead of a half-written 200 response.
 func (app *application) render(c *gin.Context, status int, page string, data templateData) {
+	if data.CurrentUser == nil {
+		if user, ok := currentUser(c); ok {
+			data.CurrentUser = &user
+		}
+	}
+
 	ts, ok := app.templates[page]
 	if !ok {
 		app.serverError(c, fmt.Errorf("template %q does not exist", page))

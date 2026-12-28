@@ -62,3 +62,30 @@ func TestHashPasswordRejectsInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckPassword(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("correct horse battery"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("GenerateFromPassword: %v", err)
+	}
+
+	if !CheckPassword("correct horse battery", string(hash)) {
+		t.Errorf("CheckPassword returned false for the correct password")
+	}
+	if CheckPassword("wrong password", string(hash)) {
+		t.Errorf("CheckPassword returned true for a wrong password")
+	}
+	if CheckPassword("anything", "not-a-bcrypt-hash") {
+		t.Errorf("CheckPassword returned true for an invalid hash")
+	}
+}
+
+func TestDummyPasswordHash(t *testing.T) {
+	cost, err := bcrypt.Cost([]byte(DummyPasswordHash))
+	if err != nil {
+		t.Fatalf("DummyPasswordHash is not a valid bcrypt hash: %v", err)
+	}
+	if cost != bcryptCost {
+		t.Errorf("DummyPasswordHash cost = %d, want %d", cost, bcryptCost)
+	}
+}

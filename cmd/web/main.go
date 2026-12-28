@@ -44,8 +44,9 @@ func run() error {
 	defer pool.Close()
 
 	app := &application{
-		queries:   database.New(pool),
-		templates: templates,
+		queries:       database.New(pool),
+		templates:     templates,
+		secureCookies: cfg.Env == "production",
 	}
 
 	srv := &http.Server{

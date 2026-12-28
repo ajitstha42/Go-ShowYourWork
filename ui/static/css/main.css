@@ -40,6 +40,22 @@ a {
     text-decoration: none;
 }
 
+.site-header nav {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.site-header nav form {
+    margin: 0;
+}
+
+.site-header nav button {
+    margin-top: 0;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.9rem;
+}
+
 .hero,
 .card {
     padding: 2rem;
@@ -101,4 +117,8 @@ button,
 .error {
     margin: 0.25rem 0 0;
     color: #b91c1c;
+}
+
+.muted {
+    color: #52606d;
 }
