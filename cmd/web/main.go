@@ -8,6 +8,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,6 +18,14 @@ import (
 	"github.com/ajitstha42/go-showyourwork/internal/database"
 	"github.com/ajitstha42/go-showyourwork/internal/mailer"
 	"github.com/ajitstha42/go-showyourwork/internal/storage"
+)
+
+const (
+	serverReadHeaderTimeout = 5 * time.Second
+	serverReadTimeout       = 2 * time.Minute
+	serverWriteTimeout      = 2 * time.Minute
+	serverIdleTimeout       = 60 * time.Second
+	shutdownTimeout         = 10 * time.Second
 )
 
 func main() {
@@ -72,16 +82,49 @@ func run() error {
 		secureCookies: cfg.Env == "production",
 	}
 
-	srv := &http.Server{
-		Addr:    cfg.ServerAddr,
-		Handler: app.routes(),
-	}
+	srv := newServer(cfg.ServerAddr, app.routes())
 
-	log.Printf("starting server on %s (env=%s)", cfg.ServerAddr, cfg.Env)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("listen and serve: %w", err)
+	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Printf("starting server on %s (env=%s)", cfg.ServerAddr, cfg.Env)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("listen and serve: %w", err)
+		}
+		return nil
+	case <-signalCtx.Done():
+		// Restore default signal handling so a second signal kills the process
+		// even if graceful shutdown is still draining requests.
+		stop()
+		log.Printf("shutting down server")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
+			return fmt.Errorf("shutdown: %w", err)
+		}
+		log.Printf("server stopped")
+		return nil
 	}
-	return nil
+}
+
+// newServer builds the HTTP server with defensive timeouts.
+func newServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: serverReadHeaderTimeout,
+		ReadTimeout:       serverReadTimeout,
+		WriteTimeout:      serverWriteTimeout,
+		IdleTimeout:       serverIdleTimeout,
+	}
 }
 
 // openPool creates a pgx connection pool and verifies the database is

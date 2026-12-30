@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -413,6 +414,39 @@ func TestStaticCSS(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), ":root") {
 		t.Errorf("static CSS body unexpected: %q", rec.Body.String())
+	}
+}
+
+func TestLoggerMiddleware(t *testing.T) {
+	var buf bytes.Buffer
+	old := gin.DefaultWriter
+	gin.DefaultWriter = &buf
+	defer func() { gin.DefaultWriter = old }()
+
+	router := testRouter(t, &fakeStore{})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, "/healthz") || !strings.Contains(logged, "200") {
+		t.Errorf("request log missing path/status: %q", logged)
+	}
+}
+
+func TestRecoveryMiddleware(t *testing.T) {
+	router := testRouter(t, &fakeStore{})
+	router.GET("/panic", func(c *gin.Context) {
+		panic("boom")
+	})
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/panic", nil))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
 	}
 }
 
