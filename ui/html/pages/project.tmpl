@@ -1,9 +1,20 @@
 {{define "title"}}{{.Project.Title}}{{end}}
 
 {{define "main"}}
+{{$owner := and .CurrentUser (eq .CurrentUser.ID .Project.UserID)}}
 <article class="card">
     <h1>{{.Project.Title}}</h1>
     <p class="muted">{{.Project.AuthorName}} · {{formatDate .Project.CreatedAt}}</p>
+
+    {{if $owner}}
+    <div class="owner-actions">
+        <a class="button secondary" href="/projects/{{.Project.ID}}/edit">Edit</a>
+        <form method="post" action="/projects/{{.Project.ID}}/delete">
+            <button type="submit" class="danger">Delete project</button>
+        </form>
+    </div>
+    {{end}}
+
     {{if .Project.Description}}
     <p class="project-description">{{.Project.Description}}</p>
     {{end}}
@@ -11,17 +22,24 @@
     {{if .Media}}
     <div class="media-grid">
         {{range .Media}}
-        {{if eq .Kind "image"}}
-        <img src="/media/{{.ID}}" alt="{{$.Project.Title}} image">
-        {{else}}
-        <video src="/media/{{.ID}}" controls preload="metadata"></video>
-        {{end}}
+        <figure class="media-item">
+            {{if eq .Kind "image"}}
+            <img src="/media/{{.ID}}" alt="{{$.Project.Title}} image">
+            {{else}}
+            <video src="/media/{{.ID}}" controls preload="metadata"></video>
+            {{end}}
+            {{if $owner}}
+            <form method="post" action="/media/{{.ID}}/delete">
+                <button type="submit" class="small danger">Remove</button>
+            </form>
+            {{end}}
+        </figure>
         {{end}}
     </div>
     {{end}}
 </article>
 
-{{if and .CurrentUser (eq .CurrentUser.ID .Project.UserID)}}
+{{if $owner}}
 <section class="card upload">
     <h2>Add media</h2>
     {{with .UploadError}}<p class="error">{{.}}</p>{{end}}

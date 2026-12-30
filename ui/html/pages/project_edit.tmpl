@@ -1,0 +1,21 @@
+{{define "title"}}Edit {{.Project.Title}}{{end}}
+
+{{define "main"}}
+<section class="card">
+    <h1>Edit project</h1>
+
+    <form method="post" action="/projects/{{.Project.ID}}/edit" novalidate>
+        <label for="title">Title</label>
+        <input id="title" name="title" type="text" value="{{.Form.Title}}" required>
+        {{with .Form.Errors.title}}<p class="error">{{.}}</p>{{end}}
+
+        <label for="description">Description</label>
+        <textarea id="description" name="description" rows="6">{{.Form.Description}}</textarea>
+        {{with .Form.Errors.description}}<p class="error">{{.}}</p>{{end}}
+
+        <button type="submit">Save changes</button>
+    </form>
+
+    <p class="muted"><a href="/projects/{{.Project.ID}}">Cancel</a></p>
+</section>
+{{end}}

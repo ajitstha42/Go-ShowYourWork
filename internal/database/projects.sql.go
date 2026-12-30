@@ -37,6 +37,21 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 	return i, err
 }
 
+const deleteProject = `-- name: DeleteProject :exec
+DELETE FROM projects
+WHERE id = $1 AND user_id = $2
+`
+
+type DeleteProjectParams struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) DeleteProject(ctx context.Context, arg DeleteProjectParams) error {
+	_, err := q.db.Exec(ctx, deleteProject, arg.ID, arg.UserID)
+	return err
+}
+
 const getProject = `-- name: GetProject :one
 SELECT p.id, p.user_id, p.title, p.description, p.created_at, p.updated_at, u.name AS author_name
 FROM projects p
@@ -108,4 +123,37 @@ func (q *Queries) ListProjects(ctx context.Context) ([]ListProjectsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateProject = `-- name: UpdateProject :one
+UPDATE projects
+SET title = $2, description = $3, updated_at = now()
+WHERE id = $1 AND user_id = $4
+RETURNING id, user_id, title, description, created_at, updated_at
+`
+
+type UpdateProjectParams struct {
+	ID          int64
+	Title       string
+	Description string
+	UserID      int64
+}
+
+func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error) {
+	row := q.db.QueryRow(ctx, updateProject,
+		arg.ID,
+		arg.Title,
+		arg.Description,
+		arg.UserID,
+	)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Description,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

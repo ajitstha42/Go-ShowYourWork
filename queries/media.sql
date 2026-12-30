@@ -13,3 +13,7 @@ ORDER BY position, id;
 SELECT id, project_id, kind, storage_key, content_type, size_bytes, position, created_at
 FROM media
 WHERE id = $1;
+
+-- name: DeleteMedia :exec
+DELETE FROM media
+WHERE id = $1 AND project_id = $2;

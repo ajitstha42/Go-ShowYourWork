@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -94,6 +95,94 @@ func (app *application) viewProject(c *gin.Context) {
 		return
 	}
 	app.render(c, http.StatusOK, "project.tmpl", templateData{Project: &project, Media: mediaList})
+}
+
+// editProjectForm renders the edit form prefilled with the current values.
+// Only the project's owner reaches it, via requireRole + requireProjectOwner.
+func (app *application) editProjectForm(c *gin.Context) {
+	project, ok := currentProject(c)
+	if !ok {
+		app.serverError(c, errors.New("edit project: project missing from context"))
+		return
+	}
+	app.render(c, http.StatusOK, "project_edit.tmpl", templateData{
+		Project: &project,
+		Form: projectForm{
+			Title:       project.Title,
+			Description: project.Description,
+			Errors:      map[string]string{},
+		},
+	})
+}
+
+func (app *application) updateProjectPost(c *gin.Context) {
+	project, ok := currentProject(c)
+	if !ok {
+		app.serverError(c, errors.New("update project: project missing from context"))
+		return
+	}
+	user, ok := currentUser(c)
+	if !ok {
+		app.serverError(c, errors.New("update project: authenticated user missing from context"))
+		return
+	}
+
+	form := projectForm{
+		Title:       strings.TrimSpace(c.PostForm("title")),
+		Description: strings.TrimSpace(c.PostForm("description")),
+	}
+	form.Errors = validateProject(form)
+	if len(form.Errors) > 0 {
+		app.render(c, http.StatusUnprocessableEntity, "project_edit.tmpl", templateData{Project: &project, Form: form})
+		return
+	}
+
+	_, err := app.queries.UpdateProject(c.Request.Context(), database.UpdateProjectParams{
+		ID:          project.ID,
+		Title:       form.Title,
+		Description: form.Description,
+		UserID:      user.ID,
+	})
+	if err != nil {
+		app.serverError(c, err)
+		return
+	}
+
+	c.Redirect(http.StatusSeeOther, "/projects/"+strconv.FormatInt(project.ID, 10))
+}
+
+// deleteProjectPost removes the project row (media rows cascade) and then
+// best-effort deletes the stored media objects. Metadata is deleted first so
+// an object-store failure cannot leave a half-deleted project visible; any
+// stray objects are logged for cleanup.
+func (app *application) deleteProjectPost(c *gin.Context) {
+	project, ok := currentProject(c)
+	if !ok {
+		app.serverError(c, errors.New("delete project: project missing from context"))
+		return
+	}
+
+	mediaList, err := app.queries.ListMediaByProject(c.Request.Context(), project.ID)
+	if err != nil {
+		app.serverError(c, err)
+		return
+	}
+
+	if err := app.queries.DeleteProject(c.Request.Context(), database.DeleteProjectParams{
+		ID:     project.ID,
+		UserID: project.UserID,
+	}); err != nil {
+		app.serverError(c, err)
+		return
+	}
+
+	for _, media := range mediaList {
+		if err := app.media.Delete(c.Request.Context(), media.StorageKey); err != nil {
+			log.Printf("web: delete project %d media object %q: %v", project.ID, media.StorageKey, err)
+		}
+	}
+
+	c.Redirect(http.StatusSeeOther, "/projects")
 }
 
 func validateProject(form projectForm) map[string]string {

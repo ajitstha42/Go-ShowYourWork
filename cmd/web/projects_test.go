@@ -348,3 +348,273 @@ func TestValidateProjectAllowsEmptyDescription(t *testing.T) {
 		t.Errorf("errors = %v, want none", errs)
 	}
 }
+
+func seedProjectWithDescription(store *fakeStore, projectID, ownerID int64) {
+	store.seedProject(database.GetProjectRow{
+		ID:          projectID,
+		UserID:      ownerID,
+		Title:       "Portfolio site",
+		Description: "Original description",
+		AuthorName:  "Ada Lovelace",
+	})
+}
+
+func TestEditProjectFormAccess(t *testing.T) {
+	t.Run("anonymous redirected to login", func(t *testing.T) {
+		store := &fakeStore{}
+		seedProjectWithDescription(store, 5, 42)
+		router := testRouter(t, store)
+
+		rec := getWithCookie(router, "/projects/5/edit", nil)
+
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+		}
+		if loc := rec.Header().Get("Location"); loc != "/login" {
+			t.Errorf("Location = %q, want /login", loc)
+		}
+	})
+
+	t.Run("recruiter forbidden", func(t *testing.T) {
+		store := &fakeStore{}
+		seedProjectWithDescription(store, 5, 42)
+		router := testRouter(t, store)
+
+		rec := getWithCookie(router, "/projects/5/edit", recruiterSession(t, store))
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+		}
+	})
+
+	t.Run("non-owner recruitee forbidden", func(t *testing.T) {
+		store := &fakeStore{}
+		seedProjectWithDescription(store, 5, 42)
+		router := testRouter(t, store)
+
+		rec := getWithCookie(router, "/projects/5/edit", recruiteeSession(t, store, 2))
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+		}
+	})
+
+	t.Run("unknown project not found", func(t *testing.T) {
+		store := &fakeStore{}
+		router := testRouter(t, store)
+
+		rec := getWithCookie(router, "/projects/999/edit", recruiteeSession(t, store, 42))
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("owner sees prefilled form", func(t *testing.T) {
+		store := &fakeStore{}
+		seedProjectWithDescription(store, 5, 42)
+		router := testRouter(t, store)
+
+		rec := getWithCookie(router, "/projects/5/edit", recruiteeSession(t, store, 42))
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+		}
+		body := rec.Body.String()
+		for _, want := range []string{
+			`action="/projects/5/edit"`,
+			`value="Portfolio site"`,
+			"Original description",
+			`href="/projects/5"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("edit form missing %q", want)
+			}
+		}
+	})
+}
+
+func TestUpdateProjectValid(t *testing.T) {
+	store := &fakeStore{}
+	seedProjectWithDescription(store, 5, 42)
+	router := testRouter(t, store)
+
+	rec := postFormWithCookie(router, "/projects/5/edit", url.Values{
+		"title":       {"  Updated title  "},
+		"description": {"  Updated description  "},
+	}, recruiteeSession(t, store, 42))
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/projects/5" {
+		t.Errorf("Location = %q, want /projects/5", loc)
+	}
+	if len(store.updatedProjects) != 1 {
+		t.Fatalf("UpdateProject calls = %d, want 1", len(store.updatedProjects))
+	}
+	arg := store.updatedProjects[0]
+	if arg.ID != 5 || arg.UserID != 42 {
+		t.Errorf("IDs = (%d, %d), want (5, 42)", arg.ID, arg.UserID)
+	}
+	if arg.Title != "Updated title" {
+		t.Errorf("Title = %q, want trimmed title", arg.Title)
+	}
+	if arg.Description != "Updated description" {
+		t.Errorf("Description = %q, want trimmed description", arg.Description)
+	}
+}
+
+func TestUpdateProjectValidationErrors(t *testing.T) {
+	store := &fakeStore{}
+	seedProjectWithDescription(store, 5, 42)
+	router := testRouter(t, store)
+
+	rec := postFormWithCookie(router, "/projects/5/edit", url.Values{
+		"title":       {"   "},
+		"description": {"Keep this description"},
+	}, recruiteeSession(t, store, 42))
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnprocessableEntity)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Title is required.") {
+		t.Error("response missing title error")
+	}
+	if !strings.Contains(body, "Keep this description") {
+		t.Error("response lost the submitted description")
+	}
+	if len(store.updatedProjects) != 0 {
+		t.Errorf("UpdateProject calls = %d, want 0", len(store.updatedProjects))
+	}
+}
+
+func TestUpdateProjectForbiddenAndErrors(t *testing.T) {
+	t.Run("non-owner forbidden", func(t *testing.T) {
+		store := &fakeStore{}
+		seedProjectWithDescription(store, 5, 42)
+		router := testRouter(t, store)
+
+		rec := postFormWithCookie(router, "/projects/5/edit", validProjectValues(), recruiteeSession(t, store, 2))
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+		}
+		if len(store.updatedProjects) != 0 {
+			t.Errorf("UpdateProject calls = %d, want 0", len(store.updatedProjects))
+		}
+	})
+
+	t.Run("database error", func(t *testing.T) {
+		store := &fakeStore{updateProjectErr: errors.New("db exploded")}
+		seedProjectWithDescription(store, 5, 42)
+		router := testRouter(t, store)
+
+		rec := postFormWithCookie(router, "/projects/5/edit", validProjectValues(), recruiteeSession(t, store, 42))
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+		}
+		if strings.Contains(rec.Body.String(), "db exploded") {
+			t.Error("response leaked internal error")
+		}
+	})
+}
+
+func TestDeleteProject(t *testing.T) {
+	store := &fakeStore{}
+	seedProjectWithDescription(store, 5, 42)
+	store.seedMedia(database.Medium{ID: 1, ProjectID: 5, Kind: "image", StorageKey: "projects/5/a.png"})
+	store.seedMedia(database.Medium{ID: 2, ProjectID: 5, Kind: "video", StorageKey: "projects/5/b.mp4"})
+	media := &fakeMediaStore{objects: map[string][]byte{"projects/5/a.png": []byte("a"), "projects/5/b.mp4": []byte("b")}}
+	router := testRouterWithMedia(t, store, media)
+
+	rec := postFormWithCookie(router, "/projects/5/delete", url.Values{}, recruiteeSession(t, store, 42))
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/projects" {
+		t.Errorf("Location = %q, want /projects", loc)
+	}
+	if len(store.deletedProjects) != 1 || store.deletedProjects[0].ID != 5 || store.deletedProjects[0].UserID != 42 {
+		t.Errorf("DeleteProject calls = %+v, want ID 5 user 42", store.deletedProjects)
+	}
+	if len(media.objects) != 0 {
+		t.Errorf("media objects left in store: %v", media.objects)
+	}
+	if len(media.deleted) != 2 {
+		t.Errorf("deleted objects = %v, want 2", media.deleted)
+	}
+	if len(store.media) != 0 {
+		t.Errorf("media rows left: %v", store.media)
+	}
+}
+
+func TestDeleteProjectAccessAndErrors(t *testing.T) {
+	t.Run("non-owner forbidden", func(t *testing.T) {
+		store := &fakeStore{}
+		seedProjectWithDescription(store, 5, 42)
+		media := &fakeMediaStore{}
+		router := testRouterWithMedia(t, store, media)
+
+		rec := postFormWithCookie(router, "/projects/5/delete", url.Values{}, recruiteeSession(t, store, 2))
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+		}
+		if len(store.deletedProjects) != 0 {
+			t.Errorf("DeleteProject calls = %d, want 0", len(store.deletedProjects))
+		}
+	})
+
+	t.Run("anonymous redirected", func(t *testing.T) {
+		store := &fakeStore{}
+		seedProjectWithDescription(store, 5, 42)
+		router := testRouterWithMedia(t, store, &fakeMediaStore{})
+
+		rec := postForm(router, "/projects/5/delete", url.Values{})
+
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+		}
+		if loc := rec.Header().Get("Location"); loc != "/login" {
+			t.Errorf("Location = %q, want /login", loc)
+		}
+	})
+
+	t.Run("storage delete failure still completes", func(t *testing.T) {
+		store := &fakeStore{}
+		seedProjectWithDescription(store, 5, 42)
+		store.seedMedia(database.Medium{ID: 1, ProjectID: 5, Kind: "image", StorageKey: "projects/5/a.png"})
+		media := &fakeMediaStore{deleteErr: errors.New("s3 down")}
+		router := testRouterWithMedia(t, store, media)
+
+		rec := postFormWithCookie(router, "/projects/5/delete", url.Values{}, recruiteeSession(t, store, 42))
+
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+		}
+		if len(store.deletedProjects) != 1 {
+			t.Errorf("DeleteProject calls = %d, want 1", len(store.deletedProjects))
+		}
+	})
+
+	t.Run("database error keeps media", func(t *testing.T) {
+		store := &fakeStore{deleteProjectErr: errors.New("db exploded")}
+		seedProjectWithDescription(store, 5, 42)
+		store.seedMedia(database.Medium{ID: 1, ProjectID: 5, Kind: "image", StorageKey: "projects/5/a.png"})
+		media := &fakeMediaStore{objects: map[string][]byte{"projects/5/a.png": []byte("a")}}
+		router := testRouterWithMedia(t, store, media)
+
+		rec := postFormWithCookie(router, "/projects/5/delete", url.Values{}, recruiteeSession(t, store, 42))
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+		}
+		if len(media.deleted) != 0 {
+			t.Errorf("media deleted despite failed DB delete: %v", media.deleted)
+		}
+	})
+}

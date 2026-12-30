@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -411,7 +412,7 @@ func TestViewProjectShowsMediaAndOwnerUploadForm(t *testing.T) {
 	store.seedMedia(database.Medium{ID: 8, ProjectID: 5, Kind: "video", StorageKey: "k8", ContentType: "video/mp4", Position: 1})
 	router := testRouter(t, store)
 
-	t.Run("public sees media but no upload form", func(t *testing.T) {
+	t.Run("public sees media but no owner controls", func(t *testing.T) {
 		rec := getWithCookie(router, "/projects/5", nil)
 
 		if rec.Code != http.StatusOK {
@@ -423,33 +424,189 @@ func TestViewProjectShowsMediaAndOwnerUploadForm(t *testing.T) {
 				t.Errorf("project page missing %q", want)
 			}
 		}
-		if strings.Contains(body, `action="/projects/5/media"`) {
-			t.Error("anonymous project page shows upload form")
+		for _, button := range []string{
+			`action="/projects/5/media"`,
+			`href="/projects/5/edit"`,
+			`action="/projects/5/delete"`,
+			`action="/media/7/delete"`,
+		} {
+			if strings.Contains(body, button) {
+				t.Errorf("anonymous project page shows %q", button)
+			}
 		}
 	})
 
-	t.Run("owner sees upload form", func(t *testing.T) {
+	t.Run("owner sees upload form and edit/delete controls", func(t *testing.T) {
 		rec := getWithCookie(router, "/projects/5", recruiteeSession(t, store, 42))
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 		}
 		body := rec.Body.String()
-		for _, want := range []string{`action="/projects/5/media"`, `enctype="multipart/form-data"`, `name="media"`} {
+		for _, want := range []string{
+			`action="/projects/5/media"`,
+			`enctype="multipart/form-data"`,
+			`name="media"`,
+			`href="/projects/5/edit"`,
+			`action="/projects/5/delete"`,
+			`action="/media/7/delete"`,
+			`action="/media/8/delete"`,
+		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("owner project page missing %q", want)
 			}
 		}
 	})
 
-	t.Run("non-owner recruitee sees no upload form", func(t *testing.T) {
+	t.Run("non-owner recruitee sees no owner controls", func(t *testing.T) {
 		rec := getWithCookie(router, "/projects/5", recruiteeSession(t, store, 2))
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 		}
-		if strings.Contains(rec.Body.String(), `action="/projects/5/media"`) {
-			t.Error("non-owner project page shows upload form")
+		body := rec.Body.String()
+		for _, button := range []string{
+			`action="/projects/5/media"`,
+			`href="/projects/5/edit"`,
+			`action="/projects/5/delete"`,
+			`action="/media/7/delete"`,
+		} {
+			if strings.Contains(body, button) {
+				t.Errorf("non-owner project page shows %q", button)
+			}
+		}
+	})
+}
+
+func TestDeleteMedia(t *testing.T) {
+	store := &fakeStore{}
+	seedOwnedProject(store, 5, 42)
+	store.seedMedia(database.Medium{ID: 7, ProjectID: 5, Kind: "image", StorageKey: "projects/5/a.png"})
+	media := &fakeMediaStore{objects: map[string][]byte{"projects/5/a.png": []byte("a")}}
+	router := testRouterWithMedia(t, store, media)
+
+	rec := postFormWithCookie(router, "/media/7/delete", url.Values{}, recruiteeSession(t, store, 42))
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/projects/5" {
+		t.Errorf("Location = %q, want /projects/5", loc)
+	}
+	if len(store.deletedMedia) != 1 || store.deletedMedia[0].ID != 7 || store.deletedMedia[0].ProjectID != 5 {
+		t.Errorf("DeleteMedia calls = %+v, want ID 7 project 5", store.deletedMedia)
+	}
+	if len(media.deleted) != 1 || media.deleted[0] != "projects/5/a.png" {
+		t.Errorf("deleted objects = %v, want projects/5/a.png", media.deleted)
+	}
+	if len(media.objects) != 0 {
+		t.Errorf("object left in store: %v", media.objects)
+	}
+}
+
+func TestDeleteMediaAccessAndErrors(t *testing.T) {
+	t.Run("non-owner recruitee forbidden", func(t *testing.T) {
+		store := &fakeStore{}
+		seedOwnedProject(store, 5, 42)
+		store.seedMedia(database.Medium{ID: 7, ProjectID: 5, Kind: "image", StorageKey: "k7"})
+		media := &fakeMediaStore{objects: map[string][]byte{"k7": []byte("a")}}
+		router := testRouterWithMedia(t, store, media)
+
+		rec := postFormWithCookie(router, "/media/7/delete", url.Values{}, recruiteeSession(t, store, 2))
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+		}
+		if len(store.deletedMedia) != 0 || len(media.deleted) != 0 {
+			t.Error("non-owner delete changed data")
+		}
+	})
+
+	t.Run("recruiter forbidden", func(t *testing.T) {
+		store := &fakeStore{}
+		seedOwnedProject(store, 5, 42)
+		store.seedMedia(database.Medium{ID: 7, ProjectID: 5, Kind: "image", StorageKey: "k7"})
+		media := &fakeMediaStore{}
+		router := testRouterWithMedia(t, store, media)
+
+		rec := postFormWithCookie(router, "/media/7/delete", url.Values{}, recruiterSession(t, store))
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+		}
+	})
+
+	t.Run("anonymous redirected", func(t *testing.T) {
+		store := &fakeStore{}
+		seedOwnedProject(store, 5, 42)
+		store.seedMedia(database.Medium{ID: 7, ProjectID: 5, Kind: "image", StorageKey: "k7"})
+		router := testRouterWithMedia(t, store, &fakeMediaStore{})
+
+		rec := postForm(router, "/media/7/delete", url.Values{})
+
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+		}
+		if loc := rec.Header().Get("Location"); loc != "/login" {
+			t.Errorf("Location = %q, want /login", loc)
+		}
+	})
+
+	t.Run("unknown media not found", func(t *testing.T) {
+		store := &fakeStore{}
+		router := testRouterWithMedia(t, store, &fakeMediaStore{})
+
+		for _, path := range []string{"/media/999/delete", "/media/not-a-number/delete"} {
+			rec := postFormWithCookie(router, path, url.Values{}, recruiteeSession(t, store, 42))
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("POST %s status = %d, want %d", path, rec.Code, http.StatusNotFound)
+			}
+		}
+	})
+
+	t.Run("media without project not found", func(t *testing.T) {
+		store := &fakeStore{}
+		store.seedMedia(database.Medium{ID: 7, ProjectID: 5, Kind: "image", StorageKey: "k7"})
+		router := testRouterWithMedia(t, store, &fakeMediaStore{})
+
+		rec := postFormWithCookie(router, "/media/7/delete", url.Values{}, recruiteeSession(t, store, 42))
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("storage delete failure still completes", func(t *testing.T) {
+		store := &fakeStore{}
+		seedOwnedProject(store, 5, 42)
+		store.seedMedia(database.Medium{ID: 7, ProjectID: 5, Kind: "image", StorageKey: "k7"})
+		media := &fakeMediaStore{deleteErr: errors.New("s3 down")}
+		router := testRouterWithMedia(t, store, media)
+
+		rec := postFormWithCookie(router, "/media/7/delete", url.Values{}, recruiteeSession(t, store, 42))
+
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+		}
+		if len(store.deletedMedia) != 1 {
+			t.Errorf("DeleteMedia calls = %d, want 1", len(store.deletedMedia))
+		}
+	})
+
+	t.Run("database error keeps object", func(t *testing.T) {
+		store := &fakeStore{deleteMediaErr: errors.New("db exploded")}
+		seedOwnedProject(store, 5, 42)
+		store.seedMedia(database.Medium{ID: 7, ProjectID: 5, Kind: "image", StorageKey: "k7"})
+		media := &fakeMediaStore{objects: map[string][]byte{"k7": []byte("a")}}
+		router := testRouterWithMedia(t, store, media)
+
+		rec := postFormWithCookie(router, "/media/7/delete", url.Values{}, recruiteeSession(t, store, 42))
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+		}
+		if len(media.deleted) != 0 {
+			t.Errorf("object deleted despite failed DB delete: %v", media.deleted)
 		}
 	})
 }

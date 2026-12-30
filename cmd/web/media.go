@@ -38,29 +38,11 @@ var allowedMedia = map[string]string{
 
 // uploadMediaPost handles the owner-only multipart upload of one media file
 // for a project. The project page and the upload form live in project.tmpl.
+// requireProjectOwner has already loaded the project and checked ownership.
 func (app *application) uploadMediaPost(c *gin.Context) {
-	user, ok := currentUser(c)
+	project, ok := currentProject(c)
 	if !ok {
-		app.serverError(c, errors.New("upload media: authenticated user missing from context"))
-		return
-	}
-
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		c.String(http.StatusNotFound, "Project not found.")
-		return
-	}
-	project, err := app.queries.GetProject(c.Request.Context(), id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		c.String(http.StatusNotFound, "Project not found.")
-		return
-	}
-	if err != nil {
-		app.serverError(c, err)
-		return
-	}
-	if project.UserID != user.ID {
-		c.String(http.StatusForbidden, "Forbidden")
+		app.serverError(c, errors.New("upload media: project missing from context"))
 		return
 	}
 
@@ -168,6 +150,59 @@ func (app *application) uploadMediaPost(c *gin.Context) {
 	}
 
 	c.Redirect(http.StatusSeeOther, "/projects/"+strconv.FormatInt(project.ID, 10))
+}
+
+// deleteMediaPost removes one media item from a project. Only the project's
+// owner may do so; the row is deleted first and the stored object is removed
+// best-effort afterwards.
+func (app *application) deleteMediaPost(c *gin.Context) {
+	user, ok := currentUser(c)
+	if !ok {
+		app.serverError(c, errors.New("delete media: authenticated user missing from context"))
+		return
+	}
+
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.String(http.StatusNotFound, "Media not found.")
+		return
+	}
+	media, err := app.queries.GetMedia(c.Request.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		c.String(http.StatusNotFound, "Media not found.")
+		return
+	}
+	if err != nil {
+		app.serverError(c, err)
+		return
+	}
+
+	project, err := app.queries.GetProject(c.Request.Context(), media.ProjectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		c.String(http.StatusNotFound, "Media not found.")
+		return
+	}
+	if err != nil {
+		app.serverError(c, err)
+		return
+	}
+	if project.UserID != user.ID {
+		c.String(http.StatusForbidden, "Forbidden")
+		return
+	}
+
+	if err := app.queries.DeleteMedia(c.Request.Context(), database.DeleteMediaParams{
+		ID:        media.ID,
+		ProjectID: media.ProjectID,
+	}); err != nil {
+		app.serverError(c, err)
+		return
+	}
+	if err := app.media.Delete(c.Request.Context(), media.StorageKey); err != nil {
+		log.Printf("web: delete media object %q: %v", media.StorageKey, err)
+	}
+
+	c.Redirect(http.StatusSeeOther, "/projects/"+strconv.FormatInt(media.ProjectID, 10))
 }
 
 // serveMedia streams a media object from the store through the app. The

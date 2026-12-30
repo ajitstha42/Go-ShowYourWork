@@ -158,3 +158,67 @@ func TestRequireRole(t *testing.T) {
 		})
 	}
 }
+
+func TestRequireProjectOwner(t *testing.T) {
+	tests := []struct {
+		name        string
+		userID      int64 // 0 means anonymous
+		seedProject bool
+		projectID   string
+		wantStatus  int
+		wantBody    string
+		wantLoc     string
+	}{
+		{name: "owner allowed", userID: 42, seedProject: true, projectID: "5", wantStatus: http.StatusOK, wantBody: "Portfolio site"},
+		{name: "non-owner forbidden", userID: 2, seedProject: true, projectID: "5", wantStatus: http.StatusForbidden, wantBody: "Forbidden"},
+		{name: "unknown project not found", userID: 42, seedProject: false, projectID: "5", wantStatus: http.StatusNotFound},
+		{name: "non-numeric id not found", userID: 42, seedProject: false, projectID: "abc", wantStatus: http.StatusNotFound},
+		{name: "anonymous redirected", userID: 0, seedProject: true, projectID: "5", wantStatus: http.StatusSeeOther, wantLoc: "/login"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{}
+			if tt.seedProject {
+				seedOwnedProject(store, 5, 42)
+			}
+			app := testApplication(t, store)
+
+			gin.SetMode(gin.TestMode)
+			r := gin.New()
+			r.Use(app.loadSession)
+			r.GET("/projects/:id/edit", app.requireRole(roleRecruitee), app.requireProjectOwner, func(c *gin.Context) {
+				project, ok := currentProject(c)
+				if !ok {
+					c.String(http.StatusInternalServerError, "project missing from context")
+					return
+				}
+				c.String(http.StatusOK, project.Title)
+			})
+
+			var cookie *http.Cookie
+			if tt.userID != 0 {
+				user := testUser(t, tt.userID, "user@example.com", "Test User", roleRecruitee, testPassword)
+				token := seedSession(t, store, user, time.Now().Add(auth.SessionTTL))
+				cookie = &http.Cookie{Name: sessionCookieName, Value: token}
+			}
+
+			rec := getWithCookie(r, "/projects/"+tt.projectID+"/edit", cookie)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+				t.Errorf("Cache-Control = %q, want no-store", cc)
+			}
+			if tt.wantBody != "" && !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("body missing %q", tt.wantBody)
+			}
+			if tt.wantLoc != "" {
+				if loc := rec.Header().Get("Location"); loc != tt.wantLoc {
+					t.Errorf("Location = %q, want %q", loc, tt.wantLoc)
+				}
+			}
+		})
+	}
+}

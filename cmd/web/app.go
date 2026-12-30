@@ -22,9 +22,12 @@ type dataStore interface {
 	CreateProject(ctx context.Context, arg database.CreateProjectParams) (database.Project, error)
 	GetProject(ctx context.Context, id int64) (database.GetProjectRow, error)
 	ListProjects(ctx context.Context) ([]database.ListProjectsRow, error)
+	UpdateProject(ctx context.Context, arg database.UpdateProjectParams) (database.Project, error)
+	DeleteProject(ctx context.Context, arg database.DeleteProjectParams) error
 	CreateMedia(ctx context.Context, arg database.CreateMediaParams) (database.Medium, error)
 	ListMediaByProject(ctx context.Context, projectID int64) ([]database.Medium, error)
 	GetMedia(ctx context.Context, id int64) (database.Medium, error)
+	DeleteMedia(ctx context.Context, arg database.DeleteMediaParams) error
 }
 
 // mediaStore is the subset of the object store that handlers depend on.

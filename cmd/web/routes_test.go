@@ -38,6 +38,10 @@ type fakeStore struct {
 	createProjectErr error
 	listProjectsErr  error
 	getProjectErr    error
+	updatedProjects  []database.UpdateProjectParams
+	updateProjectErr error
+	deletedProjects  []database.DeleteProjectParams
+	deleteProjectErr error
 
 	media          map[int64]database.Medium
 	mediaSeq       int64
@@ -45,6 +49,8 @@ type fakeStore struct {
 	createMediaErr error
 	listMediaErr   error
 	getMediaErr    error
+	deletedMedia   []database.DeleteMediaParams
+	deleteMediaErr error
 }
 
 func (f *fakeStore) Ping(context.Context) (int32, error) {
@@ -165,6 +171,38 @@ func (f *fakeStore) GetProject(_ context.Context, id int64) (database.GetProject
 	return project, nil
 }
 
+func (f *fakeStore) UpdateProject(_ context.Context, arg database.UpdateProjectParams) (database.Project, error) {
+	if f.updateProjectErr != nil {
+		return database.Project{}, f.updateProjectErr
+	}
+	f.updatedProjects = append(f.updatedProjects, arg)
+	if project, ok := f.projects[arg.ID]; ok {
+		project.Title = arg.Title
+		project.Description = arg.Description
+		f.projects[arg.ID] = project
+	}
+	return database.Project{
+		ID:          arg.ID,
+		UserID:      arg.UserID,
+		Title:       arg.Title,
+		Description: arg.Description,
+	}, nil
+}
+
+func (f *fakeStore) DeleteProject(_ context.Context, arg database.DeleteProjectParams) error {
+	if f.deleteProjectErr != nil {
+		return f.deleteProjectErr
+	}
+	f.deletedProjects = append(f.deletedProjects, arg)
+	delete(f.projects, arg.ID)
+	for id, media := range f.media {
+		if media.ProjectID == arg.ID {
+			delete(f.media, id)
+		}
+	}
+	return nil
+}
+
 func (f *fakeStore) ListProjects(context.Context) ([]database.ListProjectsRow, error) {
 	if f.listProjectsErr != nil {
 		return nil, f.listProjectsErr
@@ -238,6 +276,15 @@ func (f *fakeStore) GetMedia(_ context.Context, id int64) (database.Medium, erro
 		return database.Medium{}, pgx.ErrNoRows
 	}
 	return media, nil
+}
+
+func (f *fakeStore) DeleteMedia(_ context.Context, arg database.DeleteMediaParams) error {
+	if f.deleteMediaErr != nil {
+		return f.deleteMediaErr
+	}
+	f.deletedMedia = append(f.deletedMedia, arg)
+	delete(f.media, arg.ID)
+	return nil
 }
 
 func testApplication(t *testing.T, store dataStore) *application {
