@@ -203,19 +203,52 @@ func (f *fakeStore) DeleteProject(_ context.Context, arg database.DeleteProjectP
 	return nil
 }
 
-func (f *fakeStore) ListProjects(context.Context) ([]database.ListProjectsRow, error) {
+func (f *fakeStore) ListProjects(_ context.Context, arg database.ListProjectsParams) ([]database.ListProjectsRow, error) {
 	if f.listProjectsErr != nil {
 		return nil, f.listProjectsErr
 	}
+	needle := strings.ToLower(strings.TrimSpace(arg.Query))
 	rows := make([]database.ListProjectsRow, 0, len(f.projects))
 	for _, project := range f.projects {
-		rows = append(rows, database.ListProjectsRow{
+		if needle != "" {
+			haystack := strings.ToLower(project.Title + " " + project.Description + " " + project.AuthorName)
+			if !strings.Contains(haystack, needle) {
+				continue
+			}
+		}
+		row := database.ListProjectsRow{
 			ID:          project.ID,
 			Title:       project.Title,
 			Description: project.Description,
 			CreatedAt:   project.CreatedAt,
 			AuthorName:  project.AuthorName,
-		})
+		}
+		var first *database.Medium
+		for _, media := range f.media {
+			if media.ProjectID != project.ID {
+				continue
+			}
+			if first == nil || media.Position < first.Position ||
+				(media.Position == first.Position && media.ID < first.ID) {
+				media := media
+				first = &media
+			}
+		}
+		if first != nil {
+			row.MediaID = first.ID
+			row.MediaKind = first.Kind
+		}
+		rows = append(rows, row)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		ti, tj := rows[i].CreatedAt.Time, rows[j].CreatedAt.Time
+		if !ti.Equal(tj) {
+			return ti.After(tj)
+		}
+		return rows[i].ID > rows[j].ID
+	})
+	if arg.LimitCount > 0 && int64(len(rows)) > arg.LimitCount {
+		rows = rows[:arg.LimitCount]
 	}
 	return rows, nil
 }

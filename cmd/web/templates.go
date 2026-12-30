@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"io/fs"
 	"path"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -22,6 +23,8 @@ type templateData struct {
 	Project     *database.GetProjectRow
 	Media       []database.Medium
 	UploadError string
+	Query       string
+	NextURL     string
 }
 
 func formatDate(t pgtype.Timestamptz) string {
@@ -31,8 +34,22 @@ func formatDate(t pgtype.Timestamptz) string {
 	return t.Time.Format("Jan 2, 2006")
 }
 
+// excerpt collapses whitespace and truncates s to at most max runes.
+func excerpt(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if max <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return strings.TrimSpace(string(r[:max])) + "…"
+}
+
 var templateFuncs = template.FuncMap{
 	"formatDate": formatDate,
+	"excerpt":    excerpt,
 }
 
 // newTemplateCache parses one template set per page: base + partials + page.

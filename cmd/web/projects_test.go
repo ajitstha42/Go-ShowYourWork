@@ -292,6 +292,182 @@ func TestListProjectsDBError(t *testing.T) {
 	}
 }
 
+func TestListProjectsFeedShowsFirstMedia(t *testing.T) {
+	store := &fakeStore{}
+	created := pgtype.Timestamptz{Time: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC), Valid: true}
+	store.seedProject(database.GetProjectRow{
+		ID: 5, Title: "Portfolio site", Description: "Line one\nLine two",
+		CreatedAt: created, AuthorName: "Ada Lovelace",
+	})
+	store.seedMedia(database.Medium{ID: 7, ProjectID: 5, Kind: "image", Position: 0})
+	store.seedMedia(database.Medium{ID: 8, ProjectID: 5, Kind: "image", Position: 1})
+	router := testRouter(t, store)
+
+	rec := getWithCookie(router, "/projects", nil)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `src="/media/7"`) {
+		t.Error("feed card missing first media thumbnail")
+	}
+	if strings.Contains(body, `src="/media/8"`) {
+		t.Error("feed card shows more than the first media item")
+	}
+	if !strings.Contains(body, "Line one Line two") {
+		t.Error("feed card missing collapsed description excerpt")
+	}
+}
+
+func TestListProjectsSearch(t *testing.T) {
+	store := &fakeStore{}
+	store.seedProject(database.GetProjectRow{
+		ID: 5, Title: "Portfolio site", Description: "A small site.",
+		AuthorName: "Ada Lovelace",
+	})
+	store.seedProject(database.GetProjectRow{
+		ID: 6, Title: "CLI tool", Description: "Written in Go.",
+		AuthorName: "Linus",
+	})
+	store.seedProject(database.GetProjectRow{
+		ID: 7, Title: "Design system", Description: "Built by Grace.",
+		AuthorName: "Grace Hopper",
+	})
+	router := testRouter(t, store)
+
+	t.Run("matches title", func(t *testing.T) {
+		rec := getWithCookie(router, "/projects?q=cli", nil)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "CLI tool") {
+			t.Error("search results missing matching project")
+		}
+		if strings.Contains(body, "Portfolio site") || strings.Contains(body, "Design system") {
+			t.Error("search results include non-matching projects")
+		}
+		if !strings.Contains(body, `value="cli"`) {
+			t.Error("search input does not keep the query")
+		}
+	})
+
+	t.Run("matches author", func(t *testing.T) {
+		rec := getWithCookie(router, "/projects?q=grace", nil)
+
+		body := rec.Body.String()
+		if !strings.Contains(body, "Design system") {
+			t.Error("author search missing matching project")
+		}
+		if strings.Contains(body, "CLI tool") {
+			t.Error("author search includes non-matching project")
+		}
+	})
+
+	t.Run("no matches shows empty state", func(t *testing.T) {
+		rec := getWithCookie(router, "/projects?q=zzz", nil)
+
+		body := rec.Body.String()
+		if !strings.Contains(body, "No projects match your search.") {
+			t.Error("empty search missing empty state")
+		}
+		if strings.Contains(body, `class="feed-card"`) {
+			t.Error("empty search rendered cards")
+		}
+	})
+}
+
+func TestListProjectsPagination(t *testing.T) {
+	store := &fakeStore{}
+	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < feedPageSize+1; i++ {
+		store.seedProject(database.GetProjectRow{
+			ID:         int64(i + 1),
+			Title:      "Project " + strings.Repeat("x", i+1),
+			CreatedAt:  pgtype.Timestamptz{Time: base.Add(time.Duration(i) * time.Minute), Valid: true},
+			AuthorName: "Ada Lovelace",
+		})
+	}
+	router := testRouter(t, store)
+
+	rec := getWithCookie(router, "/projects", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	body := rec.Body.String()
+	if got := strings.Count(body, `class="feed-card"`); got != feedPageSize {
+		t.Errorf("page 1 card count = %d, want %d", got, feedPageSize)
+	}
+	if !strings.Contains(body, `href="/projects?page=2"`) || !strings.Contains(body, `hx-get="/projects?page=2"`) {
+		t.Error("page 1 missing Load more link")
+	}
+
+	rec = getWithCookie(router, "/projects?page=2", nil)
+	body = rec.Body.String()
+	if got := strings.Count(body, `class="feed-card"`); got != feedPageSize+1 {
+		t.Errorf("page 2 card count = %d, want %d (cumulative)", got, feedPageSize+1)
+	}
+	if strings.Contains(body, `page=3`) {
+		t.Error("last page still shows Load more")
+	}
+
+	rec = getWithCookie(router, "/projects?q=Project&page=1", nil)
+	body = rec.Body.String()
+	if !strings.Contains(body, "page=2&amp;q=Project") {
+		t.Error("Load more URL does not preserve the search query")
+	}
+}
+
+func TestListProjectsFeedUsesHtmx(t *testing.T) {
+	router := testRouter(t, &fakeStore{})
+
+	rec := getWithCookie(router, "/projects", nil)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`src="/static/js/htmx.min.js"`,
+		`hx-get="/projects"`,
+		`hx-target="#feed-results"`,
+		`hx-select="#feed-results"`,
+		`id="feed-results"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("projects page missing %q", want)
+		}
+	}
+
+	rec = getWithCookie(router, "/static/js/htmx.min.js", nil)
+	if rec.Code != http.StatusOK {
+		t.Errorf("htmx asset status = %d, want %d", rec.Code, http.StatusOK)
+	}
+}
+
+func TestExcerpt(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		max  int
+		want string
+	}{
+		{"short", "  hello \n\n world  ", 20, "hello world"},
+		{"exact length", "abcdef", 6, "abcdef"},
+		{"truncated", "abcdefghij", 5, "abcde…"},
+		{"zero max", "hello", 0, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := excerpt(tt.in, tt.max); got != tt.want {
+				t.Errorf("excerpt(%q, %d) = %q, want %q", tt.in, tt.max, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestViewProject(t *testing.T) {
 	store := &fakeStore{}
 	store.seedProject(database.GetProjectRow{

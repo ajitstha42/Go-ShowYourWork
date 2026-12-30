@@ -9,17 +9,15 @@
         {{end}}
     </div>
 
-    {{if .Projects}}
-    <ul class="project-list">
-        {{range .Projects}}
-        <li>
-            <a href="/projects/{{.ID}}">{{.Title}}</a>
-            <p class="muted">{{.AuthorName}} · {{formatDate .CreatedAt}}</p>
-        </li>
-        {{end}}
-    </ul>
-    {{else}}
-    <p class="muted">No projects yet.</p>
-    {{end}}
+    <form class="feed-search" method="get" action="/projects"
+          hx-get="/projects" hx-target="#feed-results" hx-select="#feed-results"
+          hx-swap="outerHTML" hx-push-url="true">
+        <label for="q" class="visually-hidden">Search projects</label>
+        <input id="q" name="q" type="search" value="{{.Query}}" placeholder="Search projects or people">
+        <button type="submit">Search</button>
+        {{if .Query}}<a class="button secondary" href="/projects">Clear</a>{{end}}
+    </form>
+
+    {{template "feed_results" .}}
 </section>
 {{end}}

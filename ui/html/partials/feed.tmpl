@@ -1,0 +1,37 @@
+{{define "feed_results"}}
+<div id="feed-results">
+    {{if .Projects}}
+    <ul class="feed-grid">
+        {{range .Projects}}
+        <li class="feed-card">
+            <a class="feed-thumb" href="/projects/{{.ID}}">
+                {{if eq .MediaKind "image"}}
+                <img src="/media/{{.MediaID}}" alt="" loading="lazy">
+                {{else if eq .MediaKind "video"}}
+                <video src="/media/{{.MediaID}}" muted preload="metadata"></video>
+                {{else}}
+                <span class="feed-thumb-placeholder">No media</span>
+                {{end}}
+            </a>
+            <div class="feed-body">
+                <a class="feed-title" href="/projects/{{.ID}}">{{.Title}}</a>
+                <p class="muted">{{.AuthorName}} · {{formatDate .CreatedAt}}</p>
+                {{if .Description}}
+                <p class="feed-excerpt">{{excerpt .Description 140}}</p>
+                {{end}}
+            </div>
+        </li>
+        {{end}}
+    </ul>
+    {{if .NextURL}}
+    <div class="feed-more">
+        <a class="button secondary" href="{{.NextURL}}"
+           hx-get="{{.NextURL}}" hx-target="#feed-results" hx-select="#feed-results"
+           hx-swap="outerHTML" hx-push-url="true">Load more</a>
+    </div>
+    {{end}}
+    {{else}}
+    <p class="muted">{{if .Query}}No projects match your search.{{else}}No projects yet.{{end}}</p>
+    {{end}}
+</div>
+{{end}}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,8 @@ import (
 const (
 	maxTitleLen       = 120
 	maxDescriptionLen = 5000
+	feedPageSize      = 9
+	maxFeedPage       = 1000
 )
 
 type projectForm struct {
@@ -63,13 +66,52 @@ func (app *application) createProjectPost(c *gin.Context) {
 	c.Redirect(http.StatusSeeOther, "/projects/"+strconv.FormatInt(project.ID, 10))
 }
 
+// listProjects renders the project feed. It reads the search query and page
+// from the URL so the same handler serves plain page loads and htmx swaps.
+// Pages are cumulative: page N returns the first N*feedPageSize rows, which
+// makes replacing the #feed-results block append more cards in one swap.
 func (app *application) listProjects(c *gin.Context) {
-	projects, err := app.queries.ListProjects(c.Request.Context())
+	query := strings.TrimSpace(c.Query("q"))
+	page := 1
+	if raw := c.Query("page"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			page = n
+		}
+	}
+	if page > maxFeedPage {
+		page = maxFeedPage
+	}
+
+	limit := int64(page*feedPageSize + 1)
+	projects, err := app.queries.ListProjects(c.Request.Context(), database.ListProjectsParams{
+		Query:      query,
+		LimitCount: limit,
+	})
 	if err != nil {
 		app.serverError(c, err)
 		return
 	}
-	app.render(c, http.StatusOK, "projects.tmpl", templateData{Projects: projects})
+
+	hasMore := len(projects) > page*feedPageSize
+	if hasMore {
+		projects = projects[:page*feedPageSize]
+	}
+
+	nextURL := ""
+	if hasMore {
+		params := url.Values{}
+		params.Set("page", strconv.Itoa(page+1))
+		if query != "" {
+			params.Set("q", query)
+		}
+		nextURL = "/projects?" + params.Encode()
+	}
+
+	app.render(c, http.StatusOK, "projects.tmpl", templateData{
+		Projects: projects,
+		Query:    query,
+		NextURL:  nextURL,
+	})
 }
 
 func (app *application) viewProject(c *gin.Context) {

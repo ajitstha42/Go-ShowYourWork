@@ -85,11 +85,30 @@ func (q *Queries) GetProject(ctx context.Context, id int64) (GetProjectRow, erro
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT p.id, p.title, p.description, p.created_at, u.name AS author_name
+SELECT p.id, p.title, p.description, p.created_at, u.name AS author_name,
+       COALESCE(m.id, 0)::bigint AS media_id,
+       COALESCE(m.kind, '')::text AS media_kind
 FROM projects p
 JOIN users u ON u.id = p.user_id
+LEFT JOIN LATERAL (
+    SELECT id, kind
+    FROM media
+    WHERE project_id = p.id
+    ORDER BY position ASC, id ASC
+    LIMIT 1
+) m ON true
+WHERE $1::text = ''
+   OR p.title ILIKE '%' || $1::text || '%'
+   OR p.description ILIKE '%' || $1::text || '%'
+   OR u.name ILIKE '%' || $1::text || '%'
 ORDER BY p.created_at DESC, p.id DESC
+LIMIT $2::bigint
 `
+
+type ListProjectsParams struct {
+	Query      string
+	LimitCount int64
+}
 
 type ListProjectsRow struct {
 	ID          int64
@@ -97,10 +116,12 @@ type ListProjectsRow struct {
 	Description string
 	CreatedAt   pgtype.Timestamptz
 	AuthorName  string
+	MediaID     int64
+	MediaKind   string
 }
 
-func (q *Queries) ListProjects(ctx context.Context) ([]ListProjectsRow, error) {
-	rows, err := q.db.Query(ctx, listProjects)
+func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]ListProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listProjects, arg.Query, arg.LimitCount)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +135,8 @@ func (q *Queries) ListProjects(ctx context.Context) ([]ListProjectsRow, error) {
 			&i.Description,
 			&i.CreatedAt,
 			&i.AuthorName,
+			&i.MediaID,
+			&i.MediaKind,
 		); err != nil {
 			return nil, err
 		}

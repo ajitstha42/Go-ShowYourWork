@@ -21,7 +21,7 @@ type dataStore interface {
 	DeleteExpiredSessions(ctx context.Context) error
 	CreateProject(ctx context.Context, arg database.CreateProjectParams) (database.Project, error)
 	GetProject(ctx context.Context, id int64) (database.GetProjectRow, error)
-	ListProjects(ctx context.Context) ([]database.ListProjectsRow, error)
+	ListProjects(ctx context.Context, arg database.ListProjectsParams) ([]database.ListProjectsRow, error)
 	UpdateProject(ctx context.Context, arg database.UpdateProjectParams) (database.Project, error)
 	DeleteProject(ctx context.Context, arg database.DeleteProjectParams) error
 	CreateMedia(ctx context.Context, arg database.CreateMediaParams) (database.Medium, error)
