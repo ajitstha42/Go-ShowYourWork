@@ -87,7 +87,13 @@ func (app *application) viewProject(c *gin.Context) {
 		app.serverError(c, err)
 		return
 	}
-	app.render(c, http.StatusOK, "project.tmpl", templateData{Project: &project})
+
+	mediaList, err := app.queries.ListMediaByProject(c.Request.Context(), project.ID)
+	if err != nil {
+		app.serverError(c, err)
+		return
+	}
+	app.render(c, http.StatusOK, "project.tmpl", templateData{Project: &project, Media: mediaList})
 }
 
 func validateProject(form projectForm) map[string]string {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/ajitstha42/go-showyourwork/internal/config"
 	"github.com/ajitstha42/go-showyourwork/internal/database"
+	"github.com/ajitstha42/go-showyourwork/internal/storage"
 )
 
 func main() {
@@ -44,7 +45,14 @@ func run() error {
 	defer pool.Close()
 
 	app := &application{
-		queries:       database.New(pool),
+		queries: database.New(pool),
+		media: storage.NewS3(storage.Config{
+			Endpoint:  cfg.S3Endpoint,
+			Region:    cfg.S3Region,
+			Bucket:    cfg.S3Bucket,
+			AccessKey: cfg.S3AccessKey,
+			SecretKey: cfg.S3SecretKey,
+		}),
 		templates:     templates,
 		secureCookies: cfg.Env == "production",
 	}

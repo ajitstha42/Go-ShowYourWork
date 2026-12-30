@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,13 @@ type fakeStore struct {
 	createProjectErr error
 	listProjectsErr  error
 	getProjectErr    error
+
+	media          map[int64]database.Medium
+	mediaSeq       int64
+	createdMedia   []database.CreateMediaParams
+	createMediaErr error
+	listMediaErr   error
+	getMediaErr    error
 }
 
 func (f *fakeStore) Ping(context.Context) (int32, error) {
@@ -172,6 +180,64 @@ func (f *fakeStore) ListProjects(context.Context) ([]database.ListProjectsRow, e
 		})
 	}
 	return rows, nil
+}
+
+func (f *fakeStore) seedMedia(media database.Medium) {
+	if f.media == nil {
+		f.media = make(map[int64]database.Medium)
+	}
+	f.media[media.ID] = media
+	if media.ID > f.mediaSeq {
+		f.mediaSeq = media.ID
+	}
+}
+
+func (f *fakeStore) CreateMedia(_ context.Context, arg database.CreateMediaParams) (database.Medium, error) {
+	if f.createMediaErr != nil {
+		return database.Medium{}, f.createMediaErr
+	}
+	f.mediaSeq++
+	f.createdMedia = append(f.createdMedia, arg)
+	media := database.Medium{
+		ID:          f.mediaSeq,
+		ProjectID:   arg.ProjectID,
+		Kind:        arg.Kind,
+		StorageKey:  arg.StorageKey,
+		ContentType: arg.ContentType,
+		SizeBytes:   arg.SizeBytes,
+	}
+	f.seedMedia(media)
+	return media, nil
+}
+
+func (f *fakeStore) ListMediaByProject(_ context.Context, projectID int64) ([]database.Medium, error) {
+	if f.listMediaErr != nil {
+		return nil, f.listMediaErr
+	}
+	var rows []database.Medium
+	for _, media := range f.media {
+		if media.ProjectID == projectID {
+			rows = append(rows, media)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Position != rows[j].Position {
+			return rows[i].Position < rows[j].Position
+		}
+		return rows[i].ID < rows[j].ID
+	})
+	return rows, nil
+}
+
+func (f *fakeStore) GetMedia(_ context.Context, id int64) (database.Medium, error) {
+	if f.getMediaErr != nil {
+		return database.Medium{}, f.getMediaErr
+	}
+	media, ok := f.media[id]
+	if !ok {
+		return database.Medium{}, pgx.ErrNoRows
+	}
+	return media, nil
 }
 
 func testApplication(t *testing.T, store dataStore) *application {

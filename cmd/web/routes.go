@@ -27,6 +27,8 @@ func (app *application) routes() *gin.Engine {
 	r.GET("/projects/new", app.requireRole(roleRecruitee), app.newProjectForm)
 	r.POST("/projects", app.requireRole(roleRecruitee), app.createProjectPost)
 	r.GET("/projects/:id", app.viewProject)
+	r.POST("/projects/:id/media", app.requireRole(roleRecruitee), app.uploadMediaPost)
+	r.GET("/media/:id", app.serveMedia)
 
 	r.GET("/healthz", healthz)
 	r.GET("/readyz", app.readyz)

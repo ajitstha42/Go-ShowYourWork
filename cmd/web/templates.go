@@ -20,6 +20,8 @@ type templateData struct {
 	Form        any
 	Projects    []database.ListProjectsRow
 	Project     *database.GetProjectRow
+	Media       []database.Medium
+	UploadError string
 }
 
 func formatDate(t pgtype.Timestamptz) string {

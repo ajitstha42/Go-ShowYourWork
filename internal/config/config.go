@@ -20,6 +20,12 @@ type Config struct {
 	Env         string `mapstructure:"env"`
 	ServerAddr  string `mapstructure:"server_addr"`
 	DatabaseURL string `mapstructure:"database_url"`
+
+	S3Endpoint  string `mapstructure:"s3_endpoint"`
+	S3Region    string `mapstructure:"s3_region"`
+	S3Bucket    string `mapstructure:"s3_bucket"`
+	S3AccessKey string `mapstructure:"s3_access_key"`
+	S3SecretKey string `mapstructure:"s3_secret_key"`
 }
 
 // Load builds configuration from defaults and a dotenv file.
@@ -32,12 +38,22 @@ type Config struct {
 //	ENV=development
 //	SERVER_ADDR=:8000
 //	DATABASE_URL=postgres://showyourwork:showyourwork@127.0.0.1:5432/showyourwork?sslmode=disable
+//	S3_ENDPOINT=http://127.0.0.1:8333
+//	S3_REGION=us-east-1
+//	S3_BUCKET=showyourwork
+//	S3_ACCESS_KEY=showyourwork
+//	S3_SECRET_KEY=showyourwork-secret
 func Load(path string) (*Config, error) {
 	v := viper.New()
 
 	v.SetDefault("env", "development")
 	v.SetDefault("server_addr", ":8000")
 	v.SetDefault("database_url", "postgres://showyourwork:showyourwork@127.0.0.1:5432/showyourwork?sslmode=disable")
+	v.SetDefault("s3_endpoint", "http://127.0.0.1:8333")
+	v.SetDefault("s3_region", "us-east-1")
+	v.SetDefault("s3_bucket", "showyourwork")
+	v.SetDefault("s3_access_key", "showyourwork")
+	v.SetDefault("s3_secret_key", "showyourwork-secret")
 
 	if path == "" {
 		if _, err := os.Stat(".env"); err == nil {
@@ -63,6 +79,11 @@ func Load(path string) (*Config, error) {
 	cfg.Env = strings.TrimSpace(cfg.Env)
 	cfg.ServerAddr = strings.TrimSpace(cfg.ServerAddr)
 	cfg.DatabaseURL = strings.TrimSpace(cfg.DatabaseURL)
+	cfg.S3Endpoint = strings.TrimSpace(cfg.S3Endpoint)
+	cfg.S3Region = strings.TrimSpace(cfg.S3Region)
+	cfg.S3Bucket = strings.TrimSpace(cfg.S3Bucket)
+	cfg.S3AccessKey = strings.TrimSpace(cfg.S3AccessKey)
+	cfg.S3SecretKey = strings.TrimSpace(cfg.S3SecretKey)
 
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
@@ -94,6 +115,32 @@ func (c *Config) Validate() error {
 	}
 	if u.Host == "" {
 		return errors.New("database_url must include a host")
+	}
+
+	if c.S3Endpoint == "" {
+		return errors.New("s3_endpoint must not be empty")
+	}
+	s3u, err := url.Parse(c.S3Endpoint)
+	if err != nil {
+		return fmt.Errorf("s3_endpoint: %w", err)
+	}
+	if s3u.Scheme != "http" && s3u.Scheme != "https" {
+		return fmt.Errorf("s3_endpoint scheme %q must be http or https", s3u.Scheme)
+	}
+	if s3u.Host == "" {
+		return errors.New("s3_endpoint must include a host")
+	}
+	if c.S3Region == "" {
+		return errors.New("s3_region must not be empty")
+	}
+	if c.S3Bucket == "" {
+		return errors.New("s3_bucket must not be empty")
+	}
+	if c.S3AccessKey == "" {
+		return errors.New("s3_access_key must not be empty")
+	}
+	if c.S3SecretKey == "" {
+		return errors.New("s3_secret_key must not be empty")
 	}
 	return nil
 }

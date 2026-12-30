@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"html/template"
+	"io"
 
 	"github.com/ajitstha42/go-showyourwork/internal/database"
+	"github.com/ajitstha42/go-showyourwork/internal/storage"
 )
 
 // dataStore is the subset of the sqlc-generated *database.Queries that
@@ -20,11 +22,23 @@ type dataStore interface {
 	CreateProject(ctx context.Context, arg database.CreateProjectParams) (database.Project, error)
 	GetProject(ctx context.Context, id int64) (database.GetProjectRow, error)
 	ListProjects(ctx context.Context) ([]database.ListProjectsRow, error)
+	CreateMedia(ctx context.Context, arg database.CreateMediaParams) (database.Medium, error)
+	ListMediaByProject(ctx context.Context, projectID int64) ([]database.Medium, error)
+	GetMedia(ctx context.Context, id int64) (database.Medium, error)
+}
+
+// mediaStore is the subset of the object store that handlers depend on.
+// *storage.S3 satisfies it.
+type mediaStore interface {
+	Put(ctx context.Context, key, contentType string, body io.Reader, size int64) error
+	Get(ctx context.Context, key, rangeHeader string) (*storage.Object, error)
+	Delete(ctx context.Context, key string) error
 }
 
 // application holds the shared dependencies passed to handlers.
 type application struct {
 	queries       dataStore
+	media         mediaStore
 	templates     map[string]*template.Template
 	secureCookies bool
 }

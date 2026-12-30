@@ -31,6 +31,21 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.DatabaseURL != "postgres://showyourwork:showyourwork@127.0.0.1:5432/showyourwork?sslmode=disable" {
 		t.Errorf("DatabaseURL = %q, want dev default", cfg.DatabaseURL)
 	}
+	if cfg.S3Endpoint != "http://127.0.0.1:8333" {
+		t.Errorf("S3Endpoint = %q, want dev default", cfg.S3Endpoint)
+	}
+	if cfg.S3Region != "us-east-1" {
+		t.Errorf("S3Region = %q, want us-east-1", cfg.S3Region)
+	}
+	if cfg.S3Bucket != "showyourwork" {
+		t.Errorf("S3Bucket = %q, want showyourwork", cfg.S3Bucket)
+	}
+	if cfg.S3AccessKey != "showyourwork" {
+		t.Errorf("S3AccessKey = %q, want showyourwork", cfg.S3AccessKey)
+	}
+	if cfg.S3SecretKey != "showyourwork-secret" {
+		t.Errorf("S3SecretKey = %q, want showyourwork-secret", cfg.S3SecretKey)
+	}
 }
 
 func TestLoadDotEnvFile(t *testing.T) {
@@ -135,11 +150,52 @@ func TestValidateDatabaseURL(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := Config{
-				Env:         "test",
-				ServerAddr:  ":8000",
-				DatabaseURL: tt.rawURL,
+			cfg := validConfig()
+			cfg.DatabaseURL = tt.rawURL
+			err := cfg.Validate()
+			if tt.wantErr && err == nil {
+				t.Fatal("Validate: expected error, got nil")
 			}
+			if !tt.wantErr && err != nil {
+				t.Fatalf("Validate: unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func validConfig() Config {
+	return Config{
+		Env:         "test",
+		ServerAddr:  ":8000",
+		DatabaseURL: "postgres://user:pass@127.0.0.1:5432/db?sslmode=disable",
+		S3Endpoint:  "http://127.0.0.1:8333",
+		S3Region:    "us-east-1",
+		S3Bucket:    "showyourwork",
+		S3AccessKey: "key",
+		S3SecretKey: "secret",
+	}
+}
+
+func TestValidateS3Config(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*Config)
+		wantErr bool
+	}{
+		{name: "valid", mutate: func(*Config) {}},
+		{name: "https endpoint", mutate: func(c *Config) { c.S3Endpoint = "https://s3.example.com" }},
+		{name: "empty endpoint", mutate: func(c *Config) { c.S3Endpoint = "" }, wantErr: true},
+		{name: "wrong scheme", mutate: func(c *Config) { c.S3Endpoint = "ftp://127.0.0.1:8333" }, wantErr: true},
+		{name: "missing host", mutate: func(c *Config) { c.S3Endpoint = "http:///bucket" }, wantErr: true},
+		{name: "empty region", mutate: func(c *Config) { c.S3Region = "" }, wantErr: true},
+		{name: "empty bucket", mutate: func(c *Config) { c.S3Bucket = "" }, wantErr: true},
+		{name: "empty access key", mutate: func(c *Config) { c.S3AccessKey = "" }, wantErr: true},
+		{name: "empty secret key", mutate: func(c *Config) { c.S3SecretKey = "" }, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			tt.mutate(&cfg)
 			err := cfg.Validate()
 			if tt.wantErr && err == nil {
 				t.Fatal("Validate: expected error, got nil")

@@ -15,5 +15,17 @@ services:
       timeout: 3s
       retries: 10
 
+  s3:
+    image: chrislusf/seaweedfs:4.59
+    environment:
+      AWS_ACCESS_KEY_ID: showyourwork
+      AWS_SECRET_ACCESS_KEY: showyourwork-secret
+      S3_BUCKET: showyourwork
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - weeddata:/data
+
 volumes:
   pgdata:
+  weeddata:
