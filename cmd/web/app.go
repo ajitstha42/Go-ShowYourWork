@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/ajitstha42/go-showyourwork/internal/database"
+	"github.com/ajitstha42/go-showyourwork/internal/mailer"
 	"github.com/ajitstha42/go-showyourwork/internal/storage"
 )
 
@@ -38,10 +39,17 @@ type mediaStore interface {
 	Delete(ctx context.Context, key string) error
 }
 
+// emailSender is the subset of the mailer that handlers depend on.
+// *mailer.SMTP and *mailer.Log satisfy it.
+type emailSender interface {
+	Send(ctx context.Context, msg mailer.Message) error
+}
+
 // application holds the shared dependencies passed to handlers.
 type application struct {
 	queries       dataStore
 	media         mediaStore
+	mail          emailSender
 	templates     map[string]*template.Template
 	secureCookies bool
 }

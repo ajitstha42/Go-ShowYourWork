@@ -1,0 +1,22 @@
+{{define "title"}}Contact {{.Project.AuthorName}}{{end}}
+
+{{define "main"}}
+<section class="card">
+    <h1>Contact {{.Project.AuthorName}}</h1>
+    <p class="muted">About “{{.Project.Title}}”</p>
+
+    <form method="post" action="/projects/{{.Project.ID}}/contact">
+        <label for="subject">Subject</label>
+        <input id="subject" name="subject" type="text" value="{{.Form.Subject}}" maxlength="150" required>
+        {{with .Form.Errors.subject}}<p class="error">{{.}}</p>{{end}}
+
+        <label for="message">Message</label>
+        <textarea id="message" name="message" rows="8" maxlength="4000" required>{{.Form.Message}}</textarea>
+        {{with .Form.Errors.message}}<p class="error">{{.}}</p>{{end}}
+
+        <button type="submit">Send message</button>
+    </form>
+
+    <p><a href="/projects/{{.Project.ID}}">Back to project</a></p>
+</section>
+{{end}}

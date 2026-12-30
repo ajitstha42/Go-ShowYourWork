@@ -4,7 +4,8 @@ VALUES ($1, $2, $3)
 RETURNING id, user_id, title, description, created_at, updated_at;
 
 -- name: GetProject :one
-SELECT p.id, p.user_id, p.title, p.description, p.created_at, p.updated_at, u.name AS author_name
+SELECT p.id, p.user_id, p.title, p.description, p.created_at, p.updated_at,
+       u.name AS author_name, u.email AS author_email
 FROM projects p
 JOIN users u ON u.id = p.user_id
 WHERE p.id = $1;

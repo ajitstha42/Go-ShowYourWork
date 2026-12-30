@@ -6,6 +6,16 @@
     <h1>{{.Project.Title}}</h1>
     <p class="muted">{{.Project.AuthorName}} · {{formatDate .Project.CreatedAt}}</p>
 
+    {{if and .Contacted .CurrentUser (eq .CurrentUser.Role "recruiter")}}
+    <p class="notice">Your message was sent to {{.Project.AuthorName}}.</p>
+    {{end}}
+
+    {{if and .CurrentUser (eq .CurrentUser.Role "recruiter")}}
+    <div class="contact-actions">
+        <a class="button" href="/projects/{{.Project.ID}}/contact">Contact recruitee</a>
+    </div>
+    {{end}}
+
     {{if $owner}}
     <div class="owner-actions">
         <a class="button secondary" href="/projects/{{.Project.ID}}/edit">Edit</a>

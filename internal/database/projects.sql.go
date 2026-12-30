@@ -53,7 +53,8 @@ func (q *Queries) DeleteProject(ctx context.Context, arg DeleteProjectParams) er
 }
 
 const getProject = `-- name: GetProject :one
-SELECT p.id, p.user_id, p.title, p.description, p.created_at, p.updated_at, u.name AS author_name
+SELECT p.id, p.user_id, p.title, p.description, p.created_at, p.updated_at,
+       u.name AS author_name, u.email AS author_email
 FROM projects p
 JOIN users u ON u.id = p.user_id
 WHERE p.id = $1
@@ -67,6 +68,7 @@ type GetProjectRow struct {
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	AuthorName  string
+	AuthorEmail string
 }
 
 func (q *Queries) GetProject(ctx context.Context, id int64) (GetProjectRow, error) {
@@ -80,6 +82,7 @@ func (q *Queries) GetProject(ctx context.Context, id int64) (GetProjectRow, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AuthorName,
+		&i.AuthorEmail,
 	)
 	return i, err
 }

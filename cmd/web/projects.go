@@ -136,7 +136,11 @@ func (app *application) viewProject(c *gin.Context) {
 		app.serverError(c, err)
 		return
 	}
-	app.render(c, http.StatusOK, "project.tmpl", templateData{Project: &project, Media: mediaList})
+	app.render(c, http.StatusOK, "project.tmpl", templateData{
+		Project:   &project,
+		Media:     mediaList,
+		Contacted: c.Query("contacted") == "1",
+	})
 }
 
 // editProjectForm renders the edit form prefilled with the current values.

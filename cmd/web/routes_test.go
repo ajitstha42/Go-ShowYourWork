@@ -326,7 +326,7 @@ func testApplication(t *testing.T, store dataStore) *application {
 	if err != nil {
 		t.Fatalf("newTemplateCache: %v", err)
 	}
-	return &application{queries: store, templates: templates}
+	return &application{queries: store, mail: &fakeMailer{}, templates: templates}
 }
 
 func testRouter(t *testing.T, store dataStore) *gin.Engine {

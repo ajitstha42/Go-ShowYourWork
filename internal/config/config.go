@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"strings"
@@ -26,6 +27,12 @@ type Config struct {
 	S3Bucket    string `mapstructure:"s3_bucket"`
 	S3AccessKey string `mapstructure:"s3_access_key"`
 	S3SecretKey string `mapstructure:"s3_secret_key"`
+
+	SMTPHost     string `mapstructure:"smtp_host"`
+	SMTPPort     int    `mapstructure:"smtp_port"`
+	SMTPFrom     string `mapstructure:"smtp_from"`
+	SMTPUsername string `mapstructure:"smtp_username"`
+	SMTPPassword string `mapstructure:"smtp_password"`
 }
 
 // Load builds configuration from defaults and a dotenv file.
@@ -43,6 +50,11 @@ type Config struct {
 //	S3_BUCKET=showyourwork
 //	S3_ACCESS_KEY=showyourwork
 //	S3_SECRET_KEY=showyourwork-secret
+//	SMTP_HOST=                  # empty in development logs mail instead of sending
+//	SMTP_PORT=587
+//	SMTP_FROM=no-reply@showyourwork.local
+//	SMTP_USERNAME=
+//	SMTP_PASSWORD=
 func Load(path string) (*Config, error) {
 	v := viper.New()
 
@@ -54,6 +66,11 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("s3_bucket", "showyourwork")
 	v.SetDefault("s3_access_key", "showyourwork")
 	v.SetDefault("s3_secret_key", "showyourwork-secret")
+	v.SetDefault("smtp_host", "")
+	v.SetDefault("smtp_port", 587)
+	v.SetDefault("smtp_from", "no-reply@showyourwork.local")
+	v.SetDefault("smtp_username", "")
+	v.SetDefault("smtp_password", "")
 
 	if path == "" {
 		if _, err := os.Stat(".env"); err == nil {
@@ -84,6 +101,10 @@ func Load(path string) (*Config, error) {
 	cfg.S3Bucket = strings.TrimSpace(cfg.S3Bucket)
 	cfg.S3AccessKey = strings.TrimSpace(cfg.S3AccessKey)
 	cfg.S3SecretKey = strings.TrimSpace(cfg.S3SecretKey)
+	cfg.SMTPHost = strings.TrimSpace(cfg.SMTPHost)
+	cfg.SMTPFrom = strings.TrimSpace(cfg.SMTPFrom)
+	cfg.SMTPUsername = strings.TrimSpace(cfg.SMTPUsername)
+	cfg.SMTPPassword = strings.TrimSpace(cfg.SMTPPassword)
 
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
@@ -141,6 +162,19 @@ func (c *Config) Validate() error {
 	}
 	if c.S3SecretKey == "" {
 		return errors.New("s3_secret_key must not be empty")
+	}
+
+	if c.SMTPFrom == "" {
+		return errors.New("smtp_from must not be empty")
+	}
+	if _, err := mail.ParseAddress(c.SMTPFrom); err != nil {
+		return fmt.Errorf("smtp_from: %w", err)
+	}
+	if c.Env == "production" && c.SMTPHost == "" {
+		return errors.New("smtp_host must not be empty in production")
+	}
+	if c.SMTPHost != "" && (c.SMTPPort < 1 || c.SMTPPort > 65535) {
+		return fmt.Errorf("smtp_port %d must be between 1 and 65535", c.SMTPPort)
 	}
 	return nil
 }

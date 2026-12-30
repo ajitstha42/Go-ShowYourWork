@@ -25,6 +25,7 @@ type templateData struct {
 	UploadError string
 	Query       string
 	NextURL     string
+	Contacted   bool
 }
 
 func formatDate(t pgtype.Timestamptz) string {

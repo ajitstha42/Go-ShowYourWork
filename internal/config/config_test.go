@@ -46,6 +46,15 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.S3SecretKey != "showyourwork-secret" {
 		t.Errorf("S3SecretKey = %q, want showyourwork-secret", cfg.S3SecretKey)
 	}
+	if cfg.SMTPHost != "" {
+		t.Errorf("SMTPHost = %q, want empty", cfg.SMTPHost)
+	}
+	if cfg.SMTPPort != 587 {
+		t.Errorf("SMTPPort = %d, want 587", cfg.SMTPPort)
+	}
+	if cfg.SMTPFrom != "no-reply@showyourwork.local" {
+		t.Errorf("SMTPFrom = %q, want no-reply@showyourwork.local", cfg.SMTPFrom)
+	}
 }
 
 func TestLoadDotEnvFile(t *testing.T) {
@@ -173,6 +182,42 @@ func validConfig() Config {
 		S3Bucket:    "showyourwork",
 		S3AccessKey: "key",
 		S3SecretKey: "secret",
+		SMTPPort:    587,
+		SMTPFrom:    "no-reply@example.com",
+	}
+}
+
+func TestValidateSMTPConfig(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*Config)
+		wantErr bool
+	}{
+		{name: "valid development log fallback", mutate: func(*Config) {}},
+		{name: "valid production with smtp", mutate: func(c *Config) {
+			c.Env = "production"
+			c.SMTPHost = "smtp.example.com"
+		}},
+		{name: "production requires smtp host", mutate: func(c *Config) {
+			c.Env = "production"
+		}, wantErr: true},
+		{name: "empty from", mutate: func(c *Config) { c.SMTPFrom = "" }, wantErr: true},
+		{name: "invalid from", mutate: func(c *Config) { c.SMTPFrom = "not an address" }, wantErr: true},
+		{name: "port too low", mutate: func(c *Config) { c.SMTPHost = "smtp.example.com"; c.SMTPPort = 0 }, wantErr: true},
+		{name: "port too high", mutate: func(c *Config) { c.SMTPHost = "smtp.example.com"; c.SMTPPort = 70000 }, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			tt.mutate(&cfg)
+			err := cfg.Validate()
+			if tt.wantErr && err == nil {
+				t.Fatal("Validate: expected error, got nil")
+			}
+			if !tt.wantErr && err != nil {
+				t.Fatalf("Validate: unexpected error: %v", err)
+			}
+		})
 	}
 }
 

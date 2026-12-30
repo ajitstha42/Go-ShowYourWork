@@ -14,6 +14,7 @@ import (
 
 	"github.com/ajitstha42/go-showyourwork/internal/config"
 	"github.com/ajitstha42/go-showyourwork/internal/database"
+	"github.com/ajitstha42/go-showyourwork/internal/mailer"
 	"github.com/ajitstha42/go-showyourwork/internal/storage"
 )
 
@@ -44,6 +45,19 @@ func run() error {
 	}
 	defer pool.Close()
 
+	var mail emailSender
+	if cfg.SMTPHost == "" {
+		mail = mailer.NewLog(cfg.SMTPFrom)
+	} else {
+		mail = mailer.NewSMTP(mailer.Config{
+			Host:     cfg.SMTPHost,
+			Port:     cfg.SMTPPort,
+			From:     cfg.SMTPFrom,
+			Username: cfg.SMTPUsername,
+			Password: cfg.SMTPPassword,
+		})
+	}
+
 	app := &application{
 		queries: database.New(pool),
 		media: storage.NewS3(storage.Config{
@@ -53,6 +67,7 @@ func run() error {
 			AccessKey: cfg.S3AccessKey,
 			SecretKey: cfg.S3SecretKey,
 		}),
+		mail:          mail,
 		templates:     templates,
 		secureCookies: cfg.Env == "production",
 	}
