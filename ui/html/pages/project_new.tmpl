@@ -1,0 +1,19 @@
+{{define "title"}}New project{{end}}
+
+{{define "main"}}
+<section class="card">
+    <h1>New project</h1>
+
+    <form method="post" action="/projects" novalidate>
+        <label for="title">Title</label>
+        <input id="title" name="title" type="text" value="{{.Form.Title}}" required>
+        {{with .Form.Errors.title}}<p class="error">{{.}}</p>{{end}}
+
+        <label for="description">Description</label>
+        <textarea id="description" name="description" rows="6">{{.Form.Description}}</textarea>
+        {{with .Form.Errors.description}}<p class="error">{{.}}</p>{{end}}
+
+        <button type="submit">Publish</button>
+    </form>
+</section>
+{{end}}

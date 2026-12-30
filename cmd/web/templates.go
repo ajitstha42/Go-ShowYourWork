@@ -8,7 +8,9 @@ import (
 	"path"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/ajitstha42/go-showyourwork/internal/database"
 	"github.com/ajitstha42/go-showyourwork/ui"
 )
 
@@ -16,6 +18,19 @@ import (
 type templateData struct {
 	CurrentUser *sessionUser
 	Form        any
+	Projects    []database.ListProjectsRow
+	Project     *database.GetProjectRow
+}
+
+func formatDate(t pgtype.Timestamptz) string {
+	if !t.Valid {
+		return ""
+	}
+	return t.Time.Format("Jan 2, 2006")
+}
+
+var templateFuncs = template.FuncMap{
+	"formatDate": formatDate,
 }
 
 // newTemplateCache parses one template set per page: base + partials + page.
@@ -29,7 +44,7 @@ func newTemplateCache() (map[string]*template.Template, error) {
 	}
 	for _, page := range pages {
 		name := path.Base(page)
-		ts, err := template.New(name).ParseFS(ui.Files, "html/base.tmpl", "html/partials/*.tmpl", page)
+		ts, err := template.New(name).Funcs(templateFuncs).ParseFS(ui.Files, "html/base.tmpl", "html/partials/*.tmpl", page)
 		if err != nil {
 			return nil, fmt.Errorf("parse template %s: %w", name, err)
 		}

@@ -1,0 +1,25 @@
+{{define "title"}}Projects{{end}}
+
+{{define "main"}}
+<section class="card">
+    <div class="page-head">
+        <h1>Projects</h1>
+        {{if and .CurrentUser (eq .CurrentUser.Role "recruitee")}}
+        <a class="button" href="/projects/new">New project</a>
+        {{end}}
+    </div>
+
+    {{if .Projects}}
+    <ul class="project-list">
+        {{range .Projects}}
+        <li>
+            <a href="/projects/{{.ID}}">{{.Title}}</a>
+            <p class="muted">{{.AuthorName}} · {{formatDate .CreatedAt}}</p>
+        </li>
+        {{end}}
+    </ul>
+    {{else}}
+    <p class="muted">No projects yet.</p>
+    {{end}}
+</section>
+{{end}}

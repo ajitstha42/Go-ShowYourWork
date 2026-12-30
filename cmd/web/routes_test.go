@@ -31,6 +31,12 @@ type fakeStore struct {
 	deleteSessionErr error
 	deletedSessions  [][]byte
 	expiredDeleted   int
+
+	projects         map[int64]database.GetProjectRow
+	createdProjects  []database.CreateProjectParams
+	createProjectErr error
+	listProjectsErr  error
+	getProjectErr    error
 }
 
 func (f *fakeStore) Ping(context.Context) (int32, error) {
@@ -118,6 +124,54 @@ func (f *fakeStore) DeleteSession(_ context.Context, tokenHash []byte) error {
 func (f *fakeStore) DeleteExpiredSessions(context.Context) error {
 	f.expiredDeleted++
 	return nil
+}
+
+func (f *fakeStore) seedProject(project database.GetProjectRow) {
+	if f.projects == nil {
+		f.projects = make(map[int64]database.GetProjectRow)
+	}
+	f.projects[project.ID] = project
+}
+
+func (f *fakeStore) CreateProject(_ context.Context, arg database.CreateProjectParams) (database.Project, error) {
+	if f.createProjectErr != nil {
+		return database.Project{}, f.createProjectErr
+	}
+	f.createdProjects = append(f.createdProjects, arg)
+	return database.Project{
+		ID:          int64(len(f.createdProjects)),
+		UserID:      arg.UserID,
+		Title:       arg.Title,
+		Description: arg.Description,
+	}, nil
+}
+
+func (f *fakeStore) GetProject(_ context.Context, id int64) (database.GetProjectRow, error) {
+	if f.getProjectErr != nil {
+		return database.GetProjectRow{}, f.getProjectErr
+	}
+	project, ok := f.projects[id]
+	if !ok {
+		return database.GetProjectRow{}, pgx.ErrNoRows
+	}
+	return project, nil
+}
+
+func (f *fakeStore) ListProjects(context.Context) ([]database.ListProjectsRow, error) {
+	if f.listProjectsErr != nil {
+		return nil, f.listProjectsErr
+	}
+	rows := make([]database.ListProjectsRow, 0, len(f.projects))
+	for _, project := range f.projects {
+		rows = append(rows, database.ListProjectsRow{
+			ID:          project.ID,
+			Title:       project.Title,
+			Description: project.Description,
+			CreatedAt:   project.CreatedAt,
+			AuthorName:  project.AuthorName,
+		})
+	}
+	return rows, nil
 }
 
 func testApplication(t *testing.T, store dataStore) *application {

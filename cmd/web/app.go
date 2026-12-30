@@ -17,6 +17,9 @@ type dataStore interface {
 	GetSessionUser(ctx context.Context, tokenHash []byte) (database.GetSessionUserRow, error)
 	DeleteSession(ctx context.Context, tokenHash []byte) error
 	DeleteExpiredSessions(ctx context.Context) error
+	CreateProject(ctx context.Context, arg database.CreateProjectParams) (database.Project, error)
+	GetProject(ctx context.Context, id int64) (database.GetProjectRow, error)
+	ListProjects(ctx context.Context) ([]database.ListProjectsRow, error)
 }
 
 // application holds the shared dependencies passed to handlers.

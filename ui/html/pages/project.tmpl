@@ -1,0 +1,11 @@
+{{define "title"}}{{.Project.Title}}{{end}}
+
+{{define "main"}}
+<article class="card">
+    <h1>{{.Project.Title}}</h1>
+    <p class="muted">{{.Project.AuthorName}} · {{formatDate .Project.CreatedAt}}</p>
+    {{if .Project.Description}}
+    <p class="project-description">{{.Project.Description}}</p>
+    {{end}}
+</article>
+{{end}}

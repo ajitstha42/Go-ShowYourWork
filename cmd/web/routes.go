@@ -23,6 +23,11 @@ func (app *application) routes() *gin.Engine {
 	r.POST("/logout", app.logoutPost)
 	r.GET("/account", app.requireAuth, app.account)
 
+	r.GET("/projects", app.listProjects)
+	r.GET("/projects/new", app.requireRole(roleRecruitee), app.newProjectForm)
+	r.POST("/projects", app.requireRole(roleRecruitee), app.createProjectPost)
+	r.GET("/projects/:id", app.viewProject)
+
 	r.GET("/healthz", healthz)
 	r.GET("/readyz", app.readyz)
 
