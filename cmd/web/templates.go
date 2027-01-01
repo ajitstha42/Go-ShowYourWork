@@ -27,6 +27,11 @@ type templateData struct {
 	NextURL     string
 	Contacted   bool
 	CSRFToken   string
+
+	Conversations []database.ListConversationsForUserRow
+	Conversation  *database.GetConversationRow
+	Messages      []database.ListMessagesRow
+	MessageForm   messageForm
 }
 
 func formatDate(t pgtype.Timestamptz) string {
@@ -74,9 +79,19 @@ func newTemplateCache() (map[string]*template.Template, error) {
 	return cache, nil
 }
 
-// render executes the template into a buffer first, so a template error
-// produces a clean 500 instead of a half-written 200 response.
+// render executes a full page template (base layout) into a buffer first, so
+// a template error produces a clean 500 instead of a half-written 200 response.
 func (app *application) render(c *gin.Context, status int, page string, data templateData) {
+	app.renderTemplate(c, status, page, "base", data)
+}
+
+// renderPartial executes a named template from a page's set, for htmx and
+// WebSocket refreshes of a fragment.
+func (app *application) renderPartial(c *gin.Context, status int, page, name string, data templateData) {
+	app.renderTemplate(c, status, page, name, data)
+}
+
+func (app *application) renderTemplate(c *gin.Context, status int, page, name string, data templateData) {
 	if data.CurrentUser == nil {
 		if user, ok := currentUser(c); ok {
 			data.CurrentUser = &user
@@ -95,7 +110,7 @@ func (app *application) render(c *gin.Context, status int, page string, data tem
 	}
 
 	buf := new(bytes.Buffer)
-	if err := ts.ExecuteTemplate(buf, "base", data); err != nil {
+	if err := ts.ExecuteTemplate(buf, name, data); err != nil {
 		app.serverError(c, err)
 		return
 	}

@@ -1,0 +1,16 @@
+{{define "messages"}}
+<div id="messages" class="messages" data-conversation-id="{{.Conversation.ID}}">
+    {{if .Messages}}
+    <ol class="message-list">
+        {{range .Messages}}
+        <li class="message{{if eq .SenderID $.CurrentUser.ID}} own{{end}}">
+            <p class="message-meta"><strong>{{.SenderName}}</strong> · {{formatDate .CreatedAt}}</p>
+            <p class="message-body">{{.Body}}</p>
+        </li>
+        {{end}}
+    </ol>
+    {{else}}
+    <p class="muted">No messages yet. Say hello!</p>
+    {{end}}
+</div>
+{{end}}

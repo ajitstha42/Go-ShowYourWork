@@ -1,0 +1,24 @@
+{{define "title"}}Messages{{end}}
+
+{{define "main"}}
+<section class="card">
+    <h1>Messages</h1>
+
+    {{if .Conversations}}
+    <ul class="conversation-list">
+        {{range .Conversations}}
+        <li class="conversation-item">
+            <a href="/conversations/{{.ID}}">
+                <strong>{{.ProjectTitle}}</strong>
+                <span class="muted">with {{if eq .RecruiterID $.CurrentUser.ID}}{{.OwnerName}}{{else}}{{.RecruiterName}}{{end}}</span>
+            </a>
+            <p class="conversation-preview">{{if .LastMessage}}{{excerpt .LastMessage 100}}{{else}}No messages yet.{{end}}</p>
+            <p class="muted conversation-date">{{formatDate .LastActivityAt}}</p>
+        </li>
+        {{end}}
+    </ul>
+    {{else}}
+    <p class="muted">No conversations yet.</p>
+    {{end}}
+</section>
+{{end}}

@@ -12,6 +12,10 @@
 
     {{if and .CurrentUser (eq .CurrentUser.Role "recruiter")}}
     <div class="contact-actions">
+        <form method="post" action="/projects/{{.Project.ID}}/conversations">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button type="submit">Message recruitee</button>
+        </form>
         <a class="button" href="/projects/{{.Project.ID}}/contact">Contact recruitee</a>
     </div>
     {{end}}

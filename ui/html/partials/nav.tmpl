@@ -5,6 +5,7 @@
         <a href="/projects">Projects</a>
         {{with .CurrentUser}}
             <span>{{.Name}}</span>
+            <a href="/conversations">Messages</a>
             <a href="/account">Account</a>
             <form method="post" action="/logout">
                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">

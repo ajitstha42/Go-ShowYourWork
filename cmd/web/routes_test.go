@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ajitstha42/go-showyourwork/internal/database"
 )
@@ -52,6 +53,17 @@ type fakeStore struct {
 	getMediaErr    error
 	deletedMedia   []database.DeleteMediaParams
 	deleteMediaErr error
+
+	conversations    map[int64]database.Conversation
+	conversationSeq  int64
+	getConvErr       error
+	createConvErr    error
+	listConvErr      error
+	messages         map[int64][]database.Message
+	messageSeq       int64
+	createdMessages  []database.CreateMessageParams
+	createMessageErr error
+	listMessagesErr  error
 }
 
 func (f *fakeStore) Ping(context.Context) (int32, error) {
@@ -319,6 +331,152 @@ func (f *fakeStore) DeleteMedia(_ context.Context, arg database.DeleteMediaParam
 	f.deletedMedia = append(f.deletedMedia, arg)
 	delete(f.media, arg.ID)
 	return nil
+}
+
+func (f *fakeStore) seedConversation(conv database.Conversation) {
+	if f.conversations == nil {
+		f.conversations = make(map[int64]database.Conversation)
+	}
+	f.conversations[conv.ID] = conv
+	if conv.ID > f.conversationSeq {
+		f.conversationSeq = conv.ID
+	}
+}
+
+func (f *fakeStore) seedChatMessage(msg database.Message) {
+	if f.messages == nil {
+		f.messages = make(map[int64][]database.Message)
+	}
+	f.messages[msg.ConversationID] = append(f.messages[msg.ConversationID], msg)
+	if msg.ID > f.messageSeq {
+		f.messageSeq = msg.ID
+	}
+}
+
+func (f *fakeStore) conversationRow(conv database.Conversation) database.GetConversationRow {
+	row := database.GetConversationRow{
+		ID:          conv.ID,
+		ProjectID:   conv.ProjectID,
+		RecruiterID: conv.RecruiterID,
+		CreatedAt:   conv.CreatedAt,
+	}
+	if project, ok := f.projects[conv.ProjectID]; ok {
+		row.ProjectTitle = project.Title
+		row.OwnerID = project.UserID
+		row.OwnerName = project.AuthorName
+	}
+	if recruiter, ok := f.usersByID[conv.RecruiterID]; ok {
+		row.RecruiterName = recruiter.Name
+	}
+	return row
+}
+
+func (f *fakeStore) GetOrCreateConversation(_ context.Context, arg database.GetOrCreateConversationParams) (database.Conversation, error) {
+	if f.createConvErr != nil {
+		return database.Conversation{}, f.createConvErr
+	}
+	for _, conv := range f.conversations {
+		if conv.ProjectID == arg.ProjectID && conv.RecruiterID == arg.RecruiterID {
+			return conv, nil
+		}
+	}
+	f.conversationSeq++
+	conv := database.Conversation{
+		ID:          f.conversationSeq,
+		ProjectID:   arg.ProjectID,
+		RecruiterID: arg.RecruiterID,
+		CreatedAt:   pgtype.Timestamptz{Time: time.Now(), Valid: true},
+	}
+	f.seedConversation(conv)
+	return conv, nil
+}
+
+func (f *fakeStore) GetConversation(_ context.Context, id int64) (database.GetConversationRow, error) {
+	if f.getConvErr != nil {
+		return database.GetConversationRow{}, f.getConvErr
+	}
+	conv, ok := f.conversations[id]
+	if !ok {
+		return database.GetConversationRow{}, pgx.ErrNoRows
+	}
+	return f.conversationRow(conv), nil
+}
+
+func (f *fakeStore) ListConversationsForUser(_ context.Context, userID int64) ([]database.ListConversationsForUserRow, error) {
+	if f.listConvErr != nil {
+		return nil, f.listConvErr
+	}
+	var rows []database.ListConversationsForUserRow
+	for _, conv := range f.conversations {
+		row := f.conversationRow(conv)
+		if conv.RecruiterID != userID && row.OwnerID != userID {
+			continue
+		}
+		lastActivity := conv.CreatedAt
+		lastMessage := ""
+		list := f.messages[conv.ID]
+		if len(list) > 0 {
+			last := list[len(list)-1]
+			lastMessage = last.Body
+			lastActivity = last.CreatedAt
+		}
+		rows = append(rows, database.ListConversationsForUserRow{
+			ID:             conv.ID,
+			ProjectID:      conv.ProjectID,
+			RecruiterID:    conv.RecruiterID,
+			ProjectTitle:   row.ProjectTitle,
+			OwnerID:        row.OwnerID,
+			OwnerName:      row.OwnerName,
+			RecruiterName:  row.RecruiterName,
+			LastMessage:    lastMessage,
+			LastActivityAt: lastActivity,
+		})
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].LastActivityAt.Time.Equal(rows[j].LastActivityAt.Time) {
+			return rows[i].ID > rows[j].ID
+		}
+		return rows[i].LastActivityAt.Time.After(rows[j].LastActivityAt.Time)
+	})
+	return rows, nil
+}
+
+func (f *fakeStore) CreateMessage(_ context.Context, arg database.CreateMessageParams) (database.Message, error) {
+	if f.createMessageErr != nil {
+		return database.Message{}, f.createMessageErr
+	}
+	f.messageSeq++
+	f.createdMessages = append(f.createdMessages, arg)
+	msg := database.Message{
+		ID:             f.messageSeq,
+		ConversationID: arg.ConversationID,
+		SenderID:       arg.SenderID,
+		Body:           arg.Body,
+		CreatedAt:      pgtype.Timestamptz{Time: time.Now(), Valid: true},
+	}
+	f.seedChatMessage(msg)
+	return msg, nil
+}
+
+func (f *fakeStore) ListMessages(_ context.Context, conversationID int64) ([]database.ListMessagesRow, error) {
+	if f.listMessagesErr != nil {
+		return nil, f.listMessagesErr
+	}
+	var rows []database.ListMessagesRow
+	for _, msg := range f.messages[conversationID] {
+		row := database.ListMessagesRow{
+			ID:             msg.ID,
+			ConversationID: msg.ConversationID,
+			SenderID:       msg.SenderID,
+			Body:           msg.Body,
+			CreatedAt:      msg.CreatedAt,
+		}
+		if sender, ok := f.usersByID[msg.SenderID]; ok {
+			row.SenderName = sender.Name
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
 }
 
 func testApplication(t *testing.T, store dataStore) *application {

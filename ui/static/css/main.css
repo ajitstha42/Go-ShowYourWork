@@ -341,3 +341,79 @@ button.small {
 .media-item form {
     margin: 0;
 }
+
+.contact-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.contact-actions form {
+    margin: 0;
+}
+
+.contact-actions .button,
+.contact-actions button {
+    margin-top: 0;
+}
+
+.conversation-list,
+.message-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.conversation-item {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.conversation-item:last-child {
+    border-bottom: 0;
+}
+
+.conversation-item a {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    text-decoration: none;
+}
+
+.conversation-preview {
+    margin: 0.25rem 0 0;
+}
+
+.conversation-date {
+    margin: 0.25rem 0 0;
+    font-size: 0.85rem;
+}
+
+.messages {
+    margin: 1rem 0;
+}
+
+.message {
+    max-width: 85%;
+    margin: 0.5rem 0;
+    padding: 0.5rem 0.75rem;
+    background: #f1f5f9;
+    border-radius: 0.5rem;
+}
+
+.message.own {
+    margin-left: auto;
+    background: #dbeafe;
+}
+
+.message-meta {
+    margin: 0 0 0.25rem;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.message-body {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

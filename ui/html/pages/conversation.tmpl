@@ -1,0 +1,23 @@
+{{define "title"}}{{.Conversation.ProjectTitle}}{{end}}
+
+{{define "main"}}
+<section class="card">
+    <h1>{{.Conversation.ProjectTitle}}</h1>
+    <p class="muted">
+        {{if eq .Conversation.RecruiterID .CurrentUser.ID}}Chat with {{.Conversation.OwnerName}}{{else}}Chat with {{.Conversation.RecruiterName}}{{end}}
+        · <a href="/projects/{{.Conversation.ProjectID}}">View project</a>
+    </p>
+
+    {{template "messages" .}}
+
+    <form method="post" action="/conversations/{{.Conversation.ID}}/messages">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label for="body">Message</label>
+        <textarea id="body" name="body" rows="4" maxlength="4000" required>{{.MessageForm.Body}}</textarea>
+        {{with .MessageForm.Errors.body}}<p class="error">{{.}}</p>{{end}}
+        <button type="submit">Send</button>
+    </form>
+
+    <p><a href="/conversations">Back to messages</a></p>
+</section>
+{{end}}
