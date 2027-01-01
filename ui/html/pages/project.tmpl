@@ -20,6 +20,7 @@
     <div class="owner-actions">
         <a class="button secondary" href="/projects/{{.Project.ID}}/edit">Edit</a>
         <form method="post" action="/projects/{{.Project.ID}}/delete">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <button type="submit" class="danger">Delete project</button>
         </form>
     </div>
@@ -40,6 +41,7 @@
             {{end}}
             {{if $owner}}
             <form method="post" action="/media/{{.ID}}/delete">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                 <button type="submit" class="small danger">Remove</button>
             </form>
             {{end}}
@@ -55,6 +57,7 @@
     {{with .UploadError}}<p class="error">{{.}}</p>{{end}}
 
     <form method="post" action="/projects/{{.Project.ID}}/media" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <label for="media">Image or video</label>
         <input id="media" name="media" type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm" required>
         <p class="muted">JPEG, PNG, GIF or WebP up to 5 MB; MP4 or WebM up to 50 MB. Up to 6 files per project.</p>

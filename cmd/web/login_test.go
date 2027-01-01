@@ -72,11 +72,20 @@ func validLoginValues() url.Values {
 }
 
 func postFormWithCookie(router http.Handler, path string, form url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	values := url.Values{}
+	for k, v := range form {
+		values[k] = append([]string(nil), v...)
+	}
+	if values.Get(csrfFieldName) == "" {
+		values.Set(csrfFieldName, testCSRFToken)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(values.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
+	req.AddCookie(csrfCookie())
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec

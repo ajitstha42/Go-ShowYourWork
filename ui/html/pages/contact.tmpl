@@ -6,6 +6,7 @@
     <p class="muted">About “{{.Project.Title}}”</p>
 
     <form method="post" action="/projects/{{.Project.ID}}/contact">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <label for="subject">Subject</label>
         <input id="subject" name="subject" type="text" value="{{.Form.Subject}}" maxlength="150" required>
         {{with .Form.Errors.subject}}<p class="error">{{.}}</p>{{end}}

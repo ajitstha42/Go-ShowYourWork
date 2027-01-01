@@ -26,6 +26,7 @@ type templateData struct {
 	Query       string
 	NextURL     string
 	Contacted   bool
+	CSRFToken   string
 }
 
 func formatDate(t pgtype.Timestamptz) string {
@@ -79,6 +80,11 @@ func (app *application) render(c *gin.Context, status int, page string, data tem
 	if data.CurrentUser == nil {
 		if user, ok := currentUser(c); ok {
 			data.CurrentUser = &user
+		}
+	}
+	if data.CSRFToken == "" {
+		if token, ok := currentCSRFToken(c); ok {
+			data.CSRFToken = token
 		}
 	}
 

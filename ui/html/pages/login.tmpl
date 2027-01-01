@@ -7,6 +7,7 @@
     {{with .Form.Errors.form}}<p class="error">{{.}}</p>{{end}}
 
     <form method="post" action="/login" novalidate>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <label for="email">Email</label>
         <input id="email" name="email" type="email" value="{{.Form.Email}}" autocomplete="email" required>
         {{with .Form.Errors.email}}<p class="error">{{.}}</p>{{end}}

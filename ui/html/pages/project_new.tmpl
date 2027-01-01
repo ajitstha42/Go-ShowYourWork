@@ -5,6 +5,7 @@
     <h1>New project</h1>
 
     <form method="post" action="/projects" novalidate>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <label for="title">Title</label>
         <input id="title" name="title" type="text" value="{{.Form.Title}}" required>
         {{with .Form.Errors.title}}<p class="error">{{.}}</p>{{end}}

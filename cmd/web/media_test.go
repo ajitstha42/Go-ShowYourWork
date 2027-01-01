@@ -98,6 +98,9 @@ func postMultipartWithCookie(t *testing.T, router http.Handler, path, field, fil
 	t.Helper()
 	body := &bytes.Buffer{}
 	mw := multipart.NewWriter(body)
+	if err := mw.WriteField(csrfFieldName, testCSRFToken); err != nil {
+		t.Fatalf("write csrf field: %v", err)
+	}
 	fw, err := mw.CreateFormFile(field, filename)
 	if err != nil {
 		t.Fatalf("CreateFormFile: %v", err)
@@ -114,6 +117,7 @@ func postMultipartWithCookie(t *testing.T, router http.Handler, path, field, fil
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
+	req.AddCookie(csrfCookie())
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec

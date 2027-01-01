@@ -7,6 +7,7 @@
     {{with .Form.Errors.form}}<p class="error">{{.}}</p>{{end}}
 
     <form method="post" action="/signup" novalidate>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <label for="name">Name</label>
         <input id="name" name="name" type="text" value="{{.Form.Name}}" autocomplete="name" required>
         {{with .Form.Errors.name}}<p class="error">{{.}}</p>{{end}}

@@ -23,6 +23,7 @@ const (
 	maxVideoBytes        = 50 << 20 // 50 MiB
 	maxMediaPerProject   = 6
 	maxUploadRequestSize = maxVideoBytes + (1 << 20) // file plus multipart overhead
+	maxUploadMemory      = 4 << 20                   // multipart parts kept in memory; the rest spills to temp files
 )
 
 // allowedMedia maps the content types we accept to a file extension. The
@@ -68,13 +69,23 @@ func (app *application) uploadMediaPost(c *gin.Context) {
 	}
 
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadRequestSize)
-	fileHeader, err := c.FormFile("media")
-	if err != nil {
+	if err := c.Request.ParseMultipartForm(maxUploadMemory); err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			fail(http.StatusRequestEntityTooLarge, "That file is too large.")
 			return
 		}
+		fail(http.StatusUnprocessableEntity, "Choose an image or video to upload.")
+		return
+	}
+	// The csrf middleware skips multipart parsing so the body was bounded
+	// before being read; validate the hidden token now that the form is parsed.
+	if !csrfTokenValid(c, c.Request.PostFormValue(csrfFieldName)) {
+		c.String(http.StatusForbidden, "Invalid CSRF token.")
+		return
+	}
+	fileHeader, err := c.FormFile("media")
+	if err != nil {
 		fail(http.StatusUnprocessableEntity, "Choose an image or video to upload.")
 		return
 	}
