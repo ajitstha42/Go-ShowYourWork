@@ -1,0 +1,12 @@
+.git
+.gitignore
+.env*
+.DS_Store
+**/.DS_Store
+AGENTS.md
+PROJECTS.md
+compose.yaml
+compose.prod.yaml
+Caddyfile
+Makefile
+bin/

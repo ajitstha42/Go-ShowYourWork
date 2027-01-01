@@ -1,0 +1,59 @@
+services:
+  # Run migrations to completion before the app starts.
+  migrate:
+    image: ghcr.io/kukymbr/goose-docker:3.28.0
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://${POSTGRES_USER:-showyourwork}:${POSTGRES_PASSWORD:-showyourwork}@db:5432/${POSTGRES_DB:-showyourwork}?sslmode=disable
+      GOOSE_COMMAND: up
+    volumes:
+      - ./migrations:/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./.env.production:/app/.env:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      s3:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SYW_DOMAIN: ${SYW_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  # Keep the data stores off the host network in production.
+  db:
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-showyourwork}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-showyourwork}
+      POSTGRES_DB: ${POSTGRES_DB:-showyourwork}
+    ports: !reset []
+
+  s3:
+    ports: !reset []
+
+volumes:
+  caddy_data:
+  caddy_config:
