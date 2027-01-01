@@ -3,6 +3,11 @@ module github.com/ajitstha42/go-showyourwork
 go 1.26.1
 
 require (
+	github.com/aws/aws-sdk-go-v2 v1.51.4
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.5
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5
+	github.com/aws/smithy-go v1.33.1
+	github.com/coder/websocket v1.8.17
 	github.com/gin-gonic/gin v1.12.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/spf13/viper v1.21.0
@@ -10,9 +15,7 @@ require (
 )
 
 require (
-	github.com/aws/aws-sdk-go-v2 v1.51.4 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4 // indirect
-	github.com/aws/aws-sdk-go-v2/credentials v1.22.5 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.22 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.22 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.22 // indirect
@@ -20,8 +23,6 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.23 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.22 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.4 // indirect
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5 // indirect
-	github.com/aws/smithy-go v1.33.1 // indirect
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.0 // indirect

@@ -1,20 +1,28 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ajitstha42/go-showyourwork/internal/database"
 )
 
-const maxChatMessageLen = 4000
+const (
+	maxChatMessageLen = 4000
+	wsWriteTimeout    = 10 * time.Second
+)
+
+var chatMessagesEvent = []byte(`{"type":"messages"}`)
 
 type messageForm struct {
 	Body   string
@@ -183,7 +191,62 @@ func (app *application) sendMessage(c *gin.Context) {
 		return
 	}
 
+	app.hub.publish(conv.ID, chatMessagesEvent)
 	c.Redirect(http.StatusSeeOther, conversationPath(conv.ID))
+}
+
+// conversationSocket upgrades a participant's request to a WebSocket and
+// pushes refresh notifications for the conversation. Clients never send chat
+// messages over the socket; POST remains the write path and carries CSRF.
+func (app *application) conversationSocket(c *gin.Context) {
+	conv, ok := app.conversationForParticipant(c)
+	if !ok {
+		return
+	}
+
+	// Accept's default origin check rejects cross-origin handshakes while
+	// allowing the request's own host.
+	conn, err := websocket.Accept(c.Writer, c.Request, nil)
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close(websocket.StatusNormalClosure, "") }()
+
+	client, ok := app.hub.subscribe(conv.ID)
+	if !ok {
+		_ = conn.Close(websocket.StatusGoingAway, "server shutting down")
+		return
+	}
+	defer app.hub.unsubscribe(client)
+
+	// After Accept the hijacked request context is no longer reliable, so
+	// derive a fresh lifetime from CloseRead, which also answers ping/pong and
+	// cancels when the peer disconnects.
+	ctx := conn.CloseRead(context.Background())
+
+	writeCtx, cancel := context.WithTimeout(ctx, wsWriteTimeout)
+	err = conn.Write(writeCtx, websocket.MessageText, chatMessagesEvent)
+	cancel()
+	if err != nil {
+		return
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case payload, open := <-client.send:
+			if !open {
+				return
+			}
+			writeCtx, cancel := context.WithTimeout(ctx, wsWriteTimeout)
+			err := conn.Write(writeCtx, websocket.MessageText, payload)
+			cancel()
+			if err != nil {
+				return
+			}
+		}
+	}
 }
 
 func validateMessage(form messageForm) map[string]string {

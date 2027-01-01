@@ -68,6 +68,9 @@ func run() error {
 		})
 	}
 
+	hub := newChatHub()
+	defer hub.Close()
+
 	app := &application{
 		queries: database.New(pool),
 		media: storage.NewS3(storage.Config{
@@ -78,6 +81,7 @@ func run() error {
 			SecretKey: cfg.S3SecretKey,
 		}),
 		mail:          mail,
+		hub:           hub,
 		templates:     templates,
 		secureCookies: cfg.Env == "production",
 	}

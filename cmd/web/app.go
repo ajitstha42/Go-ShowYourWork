@@ -55,6 +55,7 @@ type application struct {
 	queries       dataStore
 	media         mediaStore
 	mail          emailSender
+	hub           *chatHub
 	templates     map[string]*template.Template
 	secureCookies bool
 }

@@ -485,7 +485,9 @@ func testApplication(t *testing.T, store dataStore) *application {
 	if err != nil {
 		t.Fatalf("newTemplateCache: %v", err)
 	}
-	return &application{queries: store, mail: &fakeMailer{}, templates: templates}
+	hub := newChatHub()
+	t.Cleanup(hub.Close)
+	return &application{queries: store, mail: &fakeMailer{}, hub: hub, templates: templates}
 }
 
 func testRouter(t *testing.T, store dataStore) *gin.Engine {

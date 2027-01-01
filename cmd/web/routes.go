@@ -39,6 +39,7 @@ func (app *application) routes() *gin.Engine {
 	r.GET("/conversations", app.requireAuth, app.conversations)
 	r.GET("/conversations/:id", app.requireAuth, app.viewConversation)
 	r.GET("/conversations/:id/messages", app.requireAuth, app.conversationMessages)
+	r.GET("/conversations/:id/ws", app.requireAuth, app.conversationSocket)
 	r.POST("/conversations/:id/messages", app.requireAuth, app.sendMessage)
 	r.POST("/projects/:id/conversations", app.requireRole(roleRecruiter), app.startConversation)
 

@@ -302,7 +302,7 @@ func TestViewConversation(t *testing.T) {
 				body := rec.Body.String()
 				for _, want := range []string{
 					"Portfolio site", "Hello Ada", `action="/conversations/10/messages"`,
-					`id="messages"`, "Send", `href="/projects/5"`,
+					`id="messages"`, "Send", `href="/projects/5"`, `src="/static/js/chat.js"`,
 				} {
 					if !strings.Contains(body, want) {
 						t.Errorf("conversation page missing %q", want)
