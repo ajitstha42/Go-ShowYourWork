@@ -455,3 +455,238 @@ func TestDeletingProjectCascadesMedia(t *testing.T) {
 		t.Errorf("media row left after project delete: err = %v", err)
 	}
 }
+
+func createTestConversation(t *testing.T, q *Queries, projectID, recruiterID int64) Conversation {
+	t.Helper()
+	conv, err := q.GetOrCreateConversation(context.Background(), GetOrCreateConversationParams{
+		ProjectID:   projectID,
+		RecruiterID: recruiterID,
+	})
+	if err != nil {
+		t.Fatalf("GetOrCreateConversation(project=%d, recruiter=%d): %v", projectID, recruiterID, err)
+	}
+	return conv
+}
+
+func createTestMessage(t *testing.T, q *Queries, conversationID, senderID int64, body string) Message {
+	t.Helper()
+	msg, err := q.CreateMessage(context.Background(), CreateMessageParams{
+		ConversationID: conversationID,
+		SenderID:       senderID,
+		Body:           body,
+	})
+	if err != nil {
+		t.Fatalf("CreateMessage(%q): %v", body, err)
+	}
+	return msg
+}
+
+func TestConversationLifecycle(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	owner := createTestUser(t, db.Queries, "ada@example.com", "Ada Lovelace", "recruitee")
+	otherOwner := createTestUser(t, db.Queries, "linus@example.com", "Linus Torvalds", "recruitee")
+	recruiter := createTestUser(t, db.Queries, "grace@example.com", "Grace Hopper", "recruiter")
+	otherRecruiter := createTestUser(t, db.Queries, "alan@example.com", "Alan Turing", "recruiter")
+
+	project := createTestProject(t, db.Queries, owner.ID, "Portfolio site", "")
+	otherProject := createTestProject(t, db.Queries, otherOwner.ID, "CLI tool", "")
+
+	created := createTestConversation(t, db.Queries, project.ID, recruiter.ID)
+	if created.ID == 0 || created.ProjectID != project.ID || created.RecruiterID != recruiter.ID {
+		t.Errorf("GetOrCreateConversation = %+v", created)
+	}
+
+	// Calling again for the same (project, recruiter) returns the same row.
+	again := createTestConversation(t, db.Queries, project.ID, recruiter.ID)
+	if again.ID != created.ID {
+		t.Errorf("second GetOrCreateConversation ID = %d, want %d", again.ID, created.ID)
+	}
+
+	// Different recruiter on the same project is a separate conversation.
+	otherConv := createTestConversation(t, db.Queries, project.ID, otherRecruiter.ID)
+	if otherConv.ID == created.ID {
+		t.Error("different recruiter reused conversation ID")
+	}
+
+	// Same recruiter on a different project is a separate conversation too.
+	otherProjectConv := createTestConversation(t, db.Queries, otherProject.ID, recruiter.ID)
+	if otherProjectConv.ID == created.ID {
+		t.Error("different project reused conversation ID")
+	}
+
+	got, err := db.GetConversation(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetConversation: %v", err)
+	}
+	if got.ProjectID != project.ID || got.RecruiterID != recruiter.ID {
+		t.Errorf("GetConversation ids = (project %d, recruiter %d), want (%d, %d)", got.ProjectID, got.RecruiterID, project.ID, recruiter.ID)
+	}
+	if got.ProjectTitle != "Portfolio site" {
+		t.Errorf("ProjectTitle = %q, want Portfolio site", got.ProjectTitle)
+	}
+	if got.OwnerID != owner.ID || got.OwnerName != "Ada Lovelace" {
+		t.Errorf("owner = (%d, %q), want (%d, Ada Lovelace)", got.OwnerID, got.OwnerName, owner.ID)
+	}
+	if got.RecruiterName != "Grace Hopper" {
+		t.Errorf("RecruiterName = %q, want Grace Hopper", got.RecruiterName)
+	}
+
+	if _, err := db.GetConversation(ctx, 9999); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("missing GetConversation err = %v, want pgx.ErrNoRows", err)
+	}
+}
+
+func TestListConversationsForUser(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	owner := createTestUser(t, db.Queries, "ada@example.com", "Ada Lovelace", "recruitee")
+	otherOwner := createTestUser(t, db.Queries, "linus@example.com", "Linus Torvalds", "recruitee")
+	recruiter := createTestUser(t, db.Queries, "grace@example.com", "Grace Hopper", "recruiter")
+	otherRecruiter := createTestUser(t, db.Queries, "alan@example.com", "Alan Turing", "recruiter")
+
+	project := createTestProject(t, db.Queries, owner.ID, "Portfolio site", "")
+	otherProject := createTestProject(t, db.Queries, owner.ID, "CLI tool", "")
+	foreignProject := createTestProject(t, db.Queries, otherOwner.ID, "Design system", "")
+
+	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	conv1 := createTestConversation(t, db.Queries, project.ID, recruiter.ID)
+	conv2 := createTestConversation(t, db.Queries, otherProject.ID, recruiter.ID)
+	conv3 := createTestConversation(t, db.Queries, foreignProject.ID, recruiter.ID)
+	conv4 := createTestConversation(t, db.Queries, project.ID, otherRecruiter.ID)
+
+	setConversationTime := func(id int64, ts time.Time) {
+		t.Helper()
+		if _, err := db.conn.Exec(ctx, "UPDATE conversations SET created_at = $1 WHERE id = $2", ts, id); err != nil {
+			t.Fatalf("set conversation time: %v", err)
+		}
+	}
+	setMessageTime := func(id int64, ts time.Time) {
+		t.Helper()
+		if _, err := db.conn.Exec(ctx, "UPDATE messages SET created_at = $1 WHERE id = $2", ts, id); err != nil {
+			t.Fatalf("set message time: %v", err)
+		}
+	}
+
+	setConversationTime(conv1.ID, base)
+	conv1Old := createTestMessage(t, db.Queries, conv1.ID, recruiter.ID, "older message")
+	setMessageTime(conv1Old.ID, base.Add(2*time.Hour))
+	conv1Latest := createTestMessage(t, db.Queries, conv1.ID, owner.ID, "latest in conv1")
+	setMessageTime(conv1Latest.ID, base.Add(4*time.Hour))
+
+	setConversationTime(conv2.ID, base.Add(time.Hour)) // no messages: falls back to created_at
+
+	setConversationTime(conv3.ID, base)
+	conv3Msg := createTestMessage(t, db.Queries, conv3.ID, recruiter.ID, "conv3 message")
+	setMessageTime(conv3Msg.ID, base.Add(3*time.Hour))
+
+	setConversationTime(conv4.ID, base.Add(5*time.Hour))
+	conv4Msg := createTestMessage(t, db.Queries, conv4.ID, otherRecruiter.ID, "conv4 message")
+	setMessageTime(conv4Msg.ID, base.Add(5*time.Hour))
+
+	t.Run("recruiter sees own conversations ordered by activity", func(t *testing.T) {
+		rows, err := db.ListConversationsForUser(ctx, recruiter.ID)
+		if err != nil {
+			t.Fatalf("ListConversationsForUser: %v", err)
+		}
+		wantIDs := []int64{conv1.ID, conv3.ID, conv2.ID}
+		if len(rows) != len(wantIDs) {
+			t.Fatalf("got %d conversations, want %d: %+v", len(rows), len(wantIDs), rows)
+		}
+		for i, wantID := range wantIDs {
+			if rows[i].ID != wantID {
+				t.Errorf("rows[%d].ID = %d, want %d", i, rows[i].ID, wantID)
+			}
+		}
+		if rows[0].LastMessage != "latest in conv1" {
+			t.Errorf("conv1 last message = %q, want latest in conv1", rows[0].LastMessage)
+		}
+		if rows[0].ProjectTitle != "Portfolio site" || rows[0].OwnerName != "Ada Lovelace" || rows[0].RecruiterName != "Grace Hopper" {
+			t.Errorf("conv1 details = %+v", rows[0])
+		}
+		if rows[1].LastMessage != "conv3 message" || rows[1].OwnerName != "Linus Torvalds" {
+			t.Errorf("conv3 details = %+v", rows[1])
+		}
+		if rows[2].LastMessage != "" {
+			t.Errorf("conv2 last message = %q, want empty", rows[2].LastMessage)
+		}
+	})
+
+	t.Run("project owner sees conversations on own projects", func(t *testing.T) {
+		rows, err := db.ListConversationsForUser(ctx, owner.ID)
+		if err != nil {
+			t.Fatalf("ListConversationsForUser: %v", err)
+		}
+		wantIDs := []int64{conv4.ID, conv1.ID, conv2.ID}
+		if len(rows) != len(wantIDs) {
+			t.Fatalf("got %d conversations, want %d", len(rows), len(wantIDs))
+		}
+		for i, wantID := range wantIDs {
+			if rows[i].ID != wantID {
+				t.Errorf("rows[%d].ID = %d, want %d", i, rows[i].ID, wantID)
+			}
+		}
+	})
+
+	t.Run("other recruiter sees only their conversation", func(t *testing.T) {
+		rows, err := db.ListConversationsForUser(ctx, otherRecruiter.ID)
+		if err != nil {
+			t.Fatalf("ListConversationsForUser: %v", err)
+		}
+		if len(rows) != 1 || rows[0].ID != conv4.ID {
+			t.Errorf("rows = %+v, want only conversation %d", rows, conv4.ID)
+		}
+	})
+}
+
+func TestMessages(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	owner := createTestUser(t, db.Queries, "ada@example.com", "Ada Lovelace", "recruitee")
+	recruiter := createTestUser(t, db.Queries, "grace@example.com", "Grace Hopper", "recruiter")
+	project := createTestProject(t, db.Queries, owner.ID, "Portfolio site", "")
+	conv := createTestConversation(t, db.Queries, project.ID, recruiter.ID)
+
+	first := createTestMessage(t, db.Queries, conv.ID, recruiter.ID, "Hello there")
+	if first.ID == 0 || first.ConversationID != conv.ID || first.SenderID != recruiter.ID || first.Body != "Hello there" {
+		t.Errorf("CreateMessage = %+v", first)
+	}
+	second := createTestMessage(t, db.Queries, conv.ID, owner.ID, "Hi back")
+
+	list, err := db.ListMessages(ctx, conv.ID)
+	if err != nil {
+		t.Fatalf("ListMessages: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("got %d messages, want 2", len(list))
+	}
+	if list[0].ID != first.ID || list[0].Body != "Hello there" || list[0].SenderName != "Grace Hopper" {
+		t.Errorf("list[0] = %+v", list[0])
+	}
+	if list[1].ID != second.ID || list[1].Body != "Hi back" || list[1].SenderName != "Ada Lovelace" {
+		t.Errorf("list[1] = %+v", list[1])
+	}
+
+	empty, err := db.ListMessages(ctx, 9999)
+	if err != nil {
+		t.Fatalf("ListMessages(empty): %v", err)
+	}
+	if len(empty) != 0 {
+		t.Errorf("messages for unknown conversation = %d, want 0", len(empty))
+	}
+
+	// Deleting the project cascades to its conversations and messages.
+	if err := db.DeleteProject(ctx, DeleteProjectParams{ID: project.ID, UserID: owner.ID}); err != nil {
+		t.Fatalf("DeleteProject: %v", err)
+	}
+	if _, err := db.GetConversation(ctx, conv.ID); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("conversation left after project delete: err = %v", err)
+	}
+	left, err := db.ListMessages(ctx, conv.ID)
+	if err != nil {
+		t.Fatalf("ListMessages after delete: %v", err)
+	}
+	if len(left) != 0 {
+		t.Errorf("messages left after project delete: %d", len(left))
+	}
+}

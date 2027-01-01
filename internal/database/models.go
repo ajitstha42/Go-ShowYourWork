@@ -8,6 +8,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Conversation struct {
+	ID          int64
+	ProjectID   int64
+	RecruiterID int64
+	CreatedAt   pgtype.Timestamptz
+}
+
 type Medium struct {
 	ID          int64
 	ProjectID   int64
@@ -17,6 +24,14 @@ type Medium struct {
 	SizeBytes   int64
 	Position    int32
 	CreatedAt   pgtype.Timestamptz
+}
+
+type Message struct {
+	ID             int64
+	ConversationID int64
+	SenderID       int64
+	Body           string
+	CreatedAt      pgtype.Timestamptz
 }
 
 type Project struct {
